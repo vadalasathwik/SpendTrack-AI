@@ -124,6 +124,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
     category: e.category || 'General',
     amount: Number(e.totalPrice) || Number(e.amount) || 0,
     date: e.spentAt || e.purchaseDate || e.createdAt || new Date().toISOString(),
+    sortDate: e.createdAt || e.updatedAt || e.spentAt || e.purchaseDate || new Date().toISOString(),
   }));
 
   const formattedIncomes = incomes.map((i) => ({
@@ -133,10 +134,11 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
     category: 'Income',
     amount: Number(i.amount) || 0,
     date: i.createdAt || i.date || new Date().toISOString(),
+    sortDate: i.createdAt || i.updatedAt || i.date || new Date().toISOString(),
   }));
 
   const recentTransactions = [...formattedExpenses, ...formattedIncomes]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort((a, b) => new Date(b.sortDate).getTime() - new Date(a.sortDate).getTime())
     .slice(0, 5);
 
   // Synthesize upcoming commitments from real user timeline / EMIs

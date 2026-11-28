@@ -38,6 +38,8 @@ interface ExpensesPageProps {
   onOpenAddExpense: () => void;
   onEditExpense: (expense: Expense) => void;
   onDeleteExpense: (expense: Expense) => void;
+  onEditIncome?: (income: any) => void;
+  onDeleteIncome?: (id: string) => Promise<void>;
   onSelectItemAnalytics: (itemName: string) => void;
 }
 
@@ -68,12 +70,16 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   onOpenAddExpense,
   onEditExpense,
   onDeleteExpense,
+  onEditIncome,
+  onDeleteIncome,
   onSelectItemAnalytics,
 }) => {
   // Filter & Search State
   const [filterType, setFilterType] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [dateFilter, setDateFilter] = useState<'ALL' | 'MONTH' | '30_DAYS'>('ALL');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('ALL');
   const [selectedTxDetail, setSelectedTxDetail] = useState<UnifiedTransaction | null>(null);
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
 
@@ -99,7 +105,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       date: dateStr,
       rawDate: isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
       notes: exp.notes || undefined,
-      paymentMethod: exp.location || 'UPI / Card',
+      paymentMethod: exp.paymentMethod || exp.location || 'UPI / Card',
       source: exp.source || (exp.recurringId ? 'recurring' : 'manual'),
       receiptDriveFileId: exp.receiptDriveFileId || undefined,
       receiptViewLink: exp.receiptViewLink || undefined,
@@ -110,7 +116,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   });
 
   const formattedIncomes: UnifiedTransaction[] = incomes.map((inc) => {
-    const dateStr = inc.createdAt || inc.date || new Date().toISOString();
+    const dateStr = inc.date || inc.createdAt || new Date().toISOString();
     const parsedDate = new Date(dateStr);
     return {
       id: inc.id || `inc_${Math.random()}`,
@@ -120,7 +126,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       category: 'Income',
       date: dateStr,
       rawDate: isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
-      notes: inc.note || undefined,
+      notes: inc.notes || inc.note || undefined,
       paymentMethod: 'Bank Transfer / Direct Deposit',
       source: 'income',
       rawIncome: inc,
@@ -132,6 +138,8 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   );
 
   // Filter transactions by Search, Type Filter (ALL, INCOME, EXPENSE), and Category
+  const paymentMethods = Array.from(new Set(allTransactions.map((tx) => tx.paymentMethod).filter(Boolean))).sort();
+
   const filteredTransactions = allTransactions.filter((tx) => {
     const matchesSearch =
       tx.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -148,7 +156,15 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
     const matchesCategory =
       selectedCategory === 'ALL' ? true : tx.category === selectedCategory;
 
-    return matchesSearch && matchesType && matchesCategory;
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setDate(now.getDate() - 30);
+    const matchesDate = dateFilter === 'ALL'
+      || (dateFilter === 'MONTH' && tx.rawDate.getFullYear() === now.getFullYear() && tx.rawDate.getMonth() === now.getMonth())
+      || (dateFilter === '30_DAYS' && tx.rawDate >= thirtyDaysAgo);
+    const matchesPaymentMethod = selectedPaymentMethod === 'ALL' || tx.paymentMethod === selectedPaymentMethod;
+
+    return matchesSearch && matchesType && matchesCategory && matchesDate && matchesPaymentMethod;
   });
 
   // Calculate current totals
@@ -325,7 +341,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
           </div>
 
           {/* Category Selector */}
-          <div className="w-full sm:w-auto min-w-[140px]">
+          <div className="grid w-full sm:w-auto sm:grid-cols-3 gap-2">
             <select
               id="filter-category-select"
               value={selectedCategory}
@@ -339,6 +355,35 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                 </option>
               ))}
             </select>
+            <select
+              aria-label="Filter by date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value as typeof dateFilter)}
+              className="w-full px-3 py-1.5 text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition-all"
+            >
+              <option value="ALL">All dates</option>
+              <option value="MONTH">This month</option>
+              <option value="30_DAYS">Last 30 days</option>
+            </select>
+            <select
+              aria-label="Filter by payment method"
+              value={selectedPaymentMethod}
+              onChange={(e) => setSelectedPaymentMethod(e.target.value)}
+              className="w-full px-3 py-1.5 text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none transition-all"
+            >
+              <option value="ALL">All payment methods</option>
+              {paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
+            </select>
+            {(searchQuery || selectedCategory !== 'ALL' || filterType !== 'ALL' || dateFilter !== 'ALL' || selectedPaymentMethod !== 'ALL') && (
+              <button
+                type="button"
+                aria-label="Clear transaction filters"
+                onClick={() => { setSearchQuery(''); setSelectedCategory('ALL'); setFilterType('ALL'); setDateFilter('ALL'); setSelectedPaymentMethod('ALL'); }}
+                className="min-h-[36px] px-3 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -624,6 +669,12 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                   <Edit2 className="w-3.5 h-3.5" />
                   <span>Edit Transaction</span>
                 </button>
+              </div>
+            )}
+            {selectedTxDetail.rawIncome && (
+              <div className="pt-2 flex items-center gap-2 justify-end border-t border-slate-100 dark:border-slate-800">
+                <button type="button" onClick={async () => { if (!window.confirm(`Delete income “${selectedTxDetail.title}”?`)) return; await onDeleteIncome?.(selectedTxDetail.rawIncome.id); setSelectedTxDetail(null); }} className="px-3.5 py-2 rounded-xl bg-rose-500/10 text-rose-600 font-bold text-xs">Delete Income</button>
+                <button type="button" onClick={() => { const income = selectedTxDetail.rawIncome!; setSelectedTxDetail(null); onEditIncome?.(income); }} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Edit Income</button>
               </div>
             )}
           </div>

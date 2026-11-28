@@ -5,7 +5,7 @@ export interface NetWorthSummary {
   totalLiabilities: number;
   netWorth: number;
   liabilityRatioPct: number;
-  monthlyGrowthPct: number;
+  monthlyGrowthPct: number | null;
   assetAllocationPcts: Record<string, number>;
   assetsByCategory: Record<string, number>;
   liabilitiesByCategory: Record<string, number>;
@@ -19,7 +19,6 @@ export async function getNetWorth(userId: string): Promise<NetWorthSummary> {
   const manualLiabilities = await prisma.liabilityItem.findMany({ where: { userId } });
 
   const savings = await prisma.savingItem.findMany({ where: { userId } });
-  const investments = await prisma.investmentItem.findMany({ where: { userId } });
   const emis = await prisma.emiItem.findMany({ where: { userId } });
 
   const assetsList: any[] = [...manualAssets];
@@ -31,16 +30,6 @@ export async function getNetWorth(userId: string): Promise<NetWorthSummary> {
       name: `${s.title} (${s.type})`,
       category: s.type === 'FD' ? 'FD' : s.type === 'RD' ? 'RD' : 'Bank',
       amount: s.currentAmount,
-      isAuto: true,
-    });
-  }
-
-  for (const inv of investments) {
-    assetsList.push({
-      id: `auto-inv-${inv.id}`,
-      name: `${inv.title} (${inv.provider})`,
-      category: inv.type === 'STOCKS' ? 'Stocks' : inv.type === 'GOLD_SIP' ? 'Gold' : 'Mutual Funds',
-      amount: inv.amount * 12,
       isAuto: true,
     });
   }
@@ -94,7 +83,7 @@ export async function getNetWorth(userId: string): Promise<NetWorthSummary> {
     totalLiabilities,
     netWorth,
     liabilityRatioPct,
-    monthlyGrowthPct: 3.8,
+    monthlyGrowthPct: null,
     assetAllocationPcts,
     assetsByCategory,
     liabilitiesByCategory,

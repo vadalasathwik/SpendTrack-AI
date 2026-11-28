@@ -78,6 +78,7 @@ import { AddIncomeModal } from './components/AddIncomeModal.js';
 import { ConflictResolutionModal } from './components/ConflictResolutionModal.js';
 import { offlineSyncManager } from './services/offlineSyncManager.js';
 import { getCachedItems, saveAllCachedItems, OfflineMutation } from './services/offlineStore.js';
+import { setQRVaultUser } from './services/qrVaultStore.js';
 import { getStoredThemeMode, applyThemeMode } from './utils/theme.js';
 import { OfflineBanner, SyncSuccessToast } from './components/ui/ErrorUI.js';
 import { OfflineFallbackPage } from './pages/OfflineFallbackPage.js';
@@ -279,6 +280,7 @@ export function App() {
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
   const [lastSavedExpenseId, setLastSavedExpenseId] = useState<string | null>(null);
   const [isAddIncomeOpen, setIsAddIncomeOpen] = useState(false);
+  const [editingIncome, setEditingIncome] = useState<any | null>(null);
   const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickAddSheetOpen, setIsQuickAddSheetOpen] = useState(false);
@@ -398,6 +400,7 @@ export function App() {
   // Data Store
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
+  const [openInvestmentForm, setOpenInvestmentForm] = useState(false);
   const [monthlyItems, setMonthlyItems] = useState<MonthlyItem[]>([]);
   const [consumptionLogs, setConsumptionLogs] = useState<ConsumptionLog[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
@@ -489,6 +492,29 @@ export function App() {
 
     return unsubscribe;
   }, []);
+
+  // Never expose/replay device-local financial data until it is scoped to the
+  // authenticated account. Legacy unowned records remain preserved but hidden.
+  useEffect(() => {
+    offlineSyncManager.setAuthenticatedUser(user?.id || null);
+    setQRVaultUser(user?.id || null);
+    // Clear rendered state before any account-scoped cache/API hydration to
+    // avoid a prior account's data flashing during an account switch.
+    setExpenses([]);
+    setIncomes([]);
+    setNotes([]);
+    setReminders([]);
+    if (!user?.id) return;
+    Promise.all([
+      getCachedItems<Expense>('expenses'), getCachedItems<any>('incomes'),
+      getCachedItems<any>('notes'), getCachedItems<any>('planner'),
+    ]).then(([cachedExp, cachedInc, cachedNotes, cachedPlanner]) => {
+      if (cachedExp.length) setExpenses(cachedExp);
+      if (cachedInc.length) setIncomes(cachedInc);
+      if (cachedNotes.length) setNotes(cachedNotes);
+      if (cachedPlanner.length) setReminders(cachedPlanner);
+    }).catch(() => {});
+  }, [user?.id]);
 
   const handleOpenAIWithQuestion = (question: string) => {
     setAiInitialQuestion(question);
@@ -932,6 +958,19 @@ export function App() {
     SpendTrackApi.clearAllNotifications().catch(() => {});
   };
 
+  // Refresh server-derived summaries after a persisted mutation. PostgreSQL remains
+  // authoritative while all workspaces consume the same current application state.
+  const refreshDerivedFinancialState = async () => {
+    const [nextCashFlow, nextPlannerSummary, nextUpcoming] = await Promise.all([
+      SpendTrackApi.getCashFlowCurrent().catch(() => null),
+      SpendTrackApi.getPlannerSummary().catch(() => null),
+      SpendTrackApi.getUpcomingReminders().catch(() => upcomingTimeline),
+    ]);
+    if (nextCashFlow) setCashFlow(nextCashFlow);
+    if (nextPlannerSummary) setPlannerSummary(nextPlannerSummary);
+    setUpcomingTimeline(nextUpcoming || []);
+  };
+
   // CRUD for Expenses
   const handleSaveExpense = async (expenseData: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>) => {
     setSyncStatus({ state: 'saving' });
@@ -961,6 +1000,7 @@ export function App() {
         savedId = result.id;
         showSuccess('Expense Saved!', `Recorded "${expenseData.itemName}" (₹${expenseData.totalPrice})`);
       }
+      await refreshDerivedFinancialState();
       setLastSavedExpenseId(savedId);
       setActiveTab('expenses');
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
@@ -989,6 +1029,7 @@ export function App() {
         createdItems.push(result);
       }
       setExpenses((prev) => [...createdItems, ...prev]);
+      await refreshDerivedFinancialState();
       if (createdItems.length > 0) {
         setLastSavedExpenseId(createdItems[0].id);
         showSuccess('Receipt Scanned!', `Recorded ${createdItems.length} expenses`);
@@ -1013,6 +1054,7 @@ export function App() {
         () => SpendTrackApi.deleteExpense(expense.id)
       );
       setExpenses((prev) => prev.filter((e) => e.id !== expense.id));
+      await refreshDerivedFinancialState();
       showSuccess('Expense Deleted', `Removed "${expense.itemName}"`);
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
@@ -1114,6 +1156,7 @@ export function App() {
     try {
       const savedPayment = await SpendTrackApi.createRecurringExpense(itemData);
       setRecurringExpenses((prev) => [...prev, savedPayment]);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1126,6 +1169,7 @@ export function App() {
     try {
       const updated = await SpendTrackApi.updateRecurringExpense(id, itemData);
       setRecurringExpenses((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       const cleanMsg = sanitizeErrorMessage(err.message);
@@ -1139,6 +1183,7 @@ export function App() {
     try {
       await SpendTrackApi.deleteRecurringExpense(item.id);
       setRecurringExpenses((prev) => prev.filter((r) => r.id !== item.id));
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       const cleanMsg = sanitizeErrorMessage(err.message);
@@ -1179,8 +1224,7 @@ export function App() {
         () => SpendTrackApi.createIncome(data)
       );
       setIncomes((prev) => [result, ...prev]);
-      const summary = await SpendTrackApi.getPlannerSummary().catch(() => ({ income: 0, emi: 0, investments: 0, savings: 0, living: 0, buffer: 0 }));
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       showSuccess('Income Recorded!', `Saved "${data.title}" (+₹${data.amount})`);
       setLastSavedExpenseId(result?.id || tempId);
       setActiveTab('expenses');
@@ -1203,13 +1247,35 @@ export function App() {
         () => SpendTrackApi.deleteIncome(id)
       );
       setIncomes((prev) => prev.filter((item) => item.id !== id));
-      const summary = await SpendTrackApi.getPlannerSummary().catch(() => ({ income: 0, emi: 0, investments: 0, savings: 0, living: 0, buffer: 0 }));
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
       throw err;
     }
+  };
+
+  const handleUpdateIncome = async (id: string, data: { title: string; amount: number }) => {
+    setSyncStatus({ state: 'saving' });
+    try {
+      const updated = await SpendTrackApi.updateIncome(id, data);
+      setIncomes((prev) => prev.map((item) => item.id === id ? updated : item));
+      await refreshDerivedFinancialState();
+      setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
+    } catch (err: any) {
+      setSyncStatus({ state: 'error', errorMessage: err.message });
+      showError('Failed to Update Income', err.message || 'Update error');
+      throw err;
+    }
+  };
+
+  const handleSaveIncome = async (data: { title: string; amount: number; date?: string; paymentMethod?: string; notes?: string }) => {
+    if (editingIncome) {
+      await handleUpdateIncome(editingIncome.id, { title: data.title, amount: data.amount });
+      setEditingIncome(null);
+      return;
+    }
+    await handleAddIncome(data);
   };
 
   const handleAddEmi = async (data: any) => {
@@ -1257,8 +1323,7 @@ export function App() {
     try {
       const item = await SpendTrackApi.createInvestment(data);
       setInvestments((prev) => [...prev, item]);
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1271,8 +1336,7 @@ export function App() {
     try {
       const updated = await SpendTrackApi.updateInvestment(id, data);
       setInvestments((prev) => prev.map((i) => (i.id === id ? updated : i)));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1285,8 +1349,7 @@ export function App() {
     try {
       await SpendTrackApi.deleteInvestment(id);
       setInvestments((prev) => prev.filter((i) => i.id !== id));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1299,8 +1362,7 @@ export function App() {
     try {
       const item = await SpendTrackApi.createSaving(data);
       setSavings((prev) => [...prev, item]);
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1313,8 +1375,7 @@ export function App() {
     try {
       const updated = await SpendTrackApi.updateSaving(id, data);
       setSavings((prev) => prev.map((s) => (s.id === id ? updated : s)));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1327,8 +1388,7 @@ export function App() {
     try {
       await SpendTrackApi.deleteSaving(id);
       setSavings((prev) => prev.filter((s) => s.id !== id));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1676,10 +1736,10 @@ export function App() {
 
                     {[
                       { id: 'dashboard', label: 'Home', icon: Home },
-                      { id: 'expenses', label: 'Transactions', icon: Receipt },
-                      { id: 'planner', label: 'Plan & Reminders', icon: Calendar },
-                      { id: 'wallet', label: 'Financial Vault', icon: Wallet },
-                      { id: 'ai', label: 'AI Copilot', icon: Sparkles, badge: 'AI' },
+                      { id: 'expenses', label: 'Daily', icon: Receipt },
+                      { id: 'planner', label: 'Plan', icon: Calendar },
+                      { id: 'wealth', label: 'Grow', icon: TrendingUp },
+                      { id: 'wallet', label: 'Vault', icon: Wallet },
                     ].map((item) => {
                       const Icon = item.icon;
                       const isActive = activeTab === item.id;
@@ -1702,11 +1762,6 @@ export function App() {
                             <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-emerald-400' : 'text-slate-400'}`} />
                             {!isSidebarCollapsed && <span>{item.label}</span>}
                           </div>
-                          {!isSidebarCollapsed && item.badge && (
-                            <span className="px-2 py-0.5 text-[9px] font-black uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              {item.badge}
-                            </span>
-                          )}
                         </button>
                       );
                     })}
@@ -1979,6 +2034,8 @@ export function App() {
               setIsAddExpenseOpen(true);
             }}
             onDeleteExpense={handleDeleteExpense}
+            onEditIncome={(income) => { setEditingIncome(income); setIsAddIncomeOpen(true); }}
+            onDeleteIncome={handleDeleteIncome}
             onSelectItemAnalytics={(itemName) => {
               setSelectedAnalyticsItem(itemName);
               setActiveTab('items');
@@ -2069,6 +2126,10 @@ export function App() {
             expenses={expenses}
             onOpenBudgets={() => setActiveTab('budget')}
             onNavigateToTab={(tab) => setActiveTab(tab as any)}
+            onAddRecurring={() => {
+              setAutoOpenRecurringModal(true);
+              setActiveTab('recurring');
+            }}
             onOpenAddExpense={() => {
               setEditingExpense(null);
               setInitialMonthlyItem(null);
@@ -2078,7 +2139,17 @@ export function App() {
         )}
 
         {activeTab === 'wealth' && (
-          <WealthAllocationPage plannerSummary={plannerSummary} />
+          <WealthAllocationPage
+            investments={investments}
+            savings={savings}
+            onUpdateInvestment={handleUpdateInvestment}
+            onDeleteInvestment={handleDeleteInvestment}
+            onAddSaving={handleAddSaving}
+            onUpdateSaving={handleUpdateSaving}
+            onDeleteSaving={handleDeleteSaving}
+            onNavigateToWorkspace={(tab) => setActiveTab(tab as any)}
+            onAddInvestment={handleAddInvestment}
+          />
         )}
 
         {activeTab === 'emis' && (
@@ -2122,6 +2193,8 @@ export function App() {
             onUpdateSaving={handleUpdateSaving}
             onDeleteSaving={handleDeleteSaving}
             onSaveNote={handleSaveNote}
+            openInvestmentFormOnMount={openInvestmentForm}
+            onInvestmentFormOpened={() => setOpenInvestmentForm(false)}
           />
         )}
 
@@ -2369,6 +2442,18 @@ export function App() {
             <Bell className="w-6 h-6 text-blue-400" />
             <span>Add Reminder</span>
           </button>
+
+          <button
+            onClick={() => {
+              setIsQuickAddSheetOpen(false);
+              setAutoOpenRecurringModal(true);
+              setActiveTab('recurring');
+            }}
+            className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 hover:border-amber-500 text-amber-400 font-extrabold text-xs flex flex-col items-center justify-center gap-2 cursor-pointer transition-all hover:scale-105 active:scale-95"
+          >
+            <Calendar className="w-6 h-6 text-amber-400" />
+            <span>Add recurring bill</span>
+          </button>
         </div>
       </BottomSheet>
 
@@ -2411,8 +2496,9 @@ export function App() {
       {/* Add Income Modal */}
       <AddIncomeModal
         isOpen={isAddIncomeOpen}
-        onClose={() => setIsAddIncomeOpen(false)}
-        onSave={handleAddIncome}
+        onClose={() => { setIsAddIncomeOpen(false); setEditingIncome(null); }}
+        onSave={handleSaveIncome}
+        editIncome={editingIncome}
       />
 
       {/* Workspace Provisioning Progress Modal */}

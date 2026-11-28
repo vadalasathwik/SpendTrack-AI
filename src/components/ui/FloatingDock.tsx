@@ -4,7 +4,7 @@ import {
   Wallet,
   Receipt,
   Calendar,
-  Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 
 interface FloatingDockProps {
@@ -19,10 +19,10 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
 }) => {
   const items = [
     { id: 'dashboard', label: 'Home', icon: Home },
-    { id: 'expenses', label: 'Transactions', icon: Receipt },
+    { id: 'expenses', label: 'Daily', icon: Receipt },
     { id: 'planner', label: 'Plan', icon: Calendar },
+    { id: 'wealth', label: 'Grow', icon: TrendingUp },
     { id: 'wallet', label: 'Vault', icon: Wallet },
-    { id: 'ai', label: 'AI', icon: Sparkles },
   ];
 
   return (

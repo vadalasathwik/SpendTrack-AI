@@ -6,45 +6,6 @@ export async function getVehicleManager(userId: string) {
     orderBy: { createdAt: "desc" },
   });
 
-  // Seed default vehicle data if none exists
-  if (vehicles.length === 0) {
-    await prisma.vehicleAsset.createMany({
-      data: [
-        {
-          userId,
-          name: "Hyundai Creta SX (O) Turbo",
-          vehicleType: "CAR",
-          purchasePrice: 1850000,
-          insurance: 38000,
-          serviceHistoryCost: 14000,
-          fuelCost: 7500,
-          emi: 22500,
-          resaleValue: 1320000,
-          purchaseYear: 2022,
-          notes: "Comprehensive insurance active",
-        },
-        {
-          userId,
-          name: "Royal Enfield Hunter 350",
-          vehicleType: "BIKE",
-          purchasePrice: 210000,
-          insurance: 6500,
-          serviceHistoryCost: 4500,
-          fuelCost: 2800,
-          emi: 0,
-          resaleValue: 165000,
-          purchaseYear: 2023,
-          notes: "3rd free service completed",
-        },
-      ],
-    });
-
-    vehicles = await prisma.vehicleAsset.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-    });
-  }
-
   const currentYear = new Date().getFullYear();
 
   const totalPurchaseValue = vehicles.reduce(

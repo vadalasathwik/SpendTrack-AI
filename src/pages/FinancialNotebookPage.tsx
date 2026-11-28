@@ -47,6 +47,8 @@ interface FinancialNotebookPageProps {
   onSaveNote: (content: string, title?: string, tags?: string, pinned?: boolean) => Promise<void>;
   onUpdateNote?: (id: string, data: any) => Promise<void>;
   onDeleteNote?: (id: string) => Promise<void>;
+  openInvestmentFormOnMount?: boolean;
+  onInvestmentFormOpened?: () => void;
 }
 
 export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
@@ -69,6 +71,8 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
   onSaveNote,
   onUpdateNote,
   onDeleteNote,
+  openInvestmentFormOnMount,
+  onInvestmentFormOpened,
 }) => {
   // Income Form State
   const [isAddingIncome, setIsAddingIncome] = useState(false);
@@ -92,6 +96,13 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
   const [invType, setInvType] = useState<'SIP' | 'GOLD_SIP' | 'MUTUAL_FUND' | 'STOCKS'>('SIP');
   const [invNextDate, setInvNextDate] = useState(new Date().toISOString().split('T')[0]);
 
+  useEffect(() => {
+    if (openInvestmentFormOnMount) {
+      setIsAddingInv(true);
+      onInvestmentFormOpened?.();
+    }
+  }, [openInvestmentFormOnMount, onInvestmentFormOpened]);
+
   // Savings Form State
   const [isAddingSav, setIsAddingSav] = useState(false);
   const [savTitle, setSavTitle] = useState('');
@@ -100,6 +111,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
   const [savCurrent, setSavCurrent] = useState('');
   const [savContribution, setSavContribution] = useState('');
   const [savInterest, setSavInterest] = useState('');
+  const [editingSaving, setEditingSaving] = useState<SavingItem | null>(null);
 
   // PHASE 5: ENHANCED NOTES STATE
   const activeNote = notes.length > 0 ? notes[0] : null;
@@ -194,19 +206,22 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
     const current = parseFloat(savCurrent) || 0;
     const contrib = parseFloat(savContribution) || 0;
     if (!savTitle.trim()) return;
-    await onAddSaving({
+    const payload = {
       title: savTitle.trim(),
       type: savType,
       targetAmount: target,
       currentAmount: current,
       monthlyContribution: contrib,
       interestRate: savInterest ? parseFloat(savInterest) : undefined,
-    });
+    };
+    if (editingSaving) await onUpdateSaving(editingSaving.id, payload);
+    else await onAddSaving(payload);
     setSavTitle('');
     setSavTarget('');
     setSavCurrent('');
     setSavContribution('');
     setSavInterest('');
+    setEditingSaving(null);
     setIsAddingSav(false);
   };
 
@@ -465,6 +480,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
             <span className="text-xs font-normal text-slate-400">Total: {formatCurrency(totalInvestments)}/mo</span>
           </h2>
           <button
+            type="button"
             onClick={() => setIsAddingInv(!isAddingInv)}
             className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-[12px] flex items-center gap-1 cursor-pointer"
           >
@@ -479,6 +495,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
               <input
                 type="text"
                 required
+                aria-label="Investment name"
                 placeholder="SIP / Fund Name"
                 value={invTitle}
                 onChange={(e) => setInvTitle(e.target.value)}
@@ -487,6 +504,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
               <input
                 type="text"
                 required
+                aria-label="Investment provider"
                 placeholder="Provider (e.g. Zerodha, Groww)"
                 value={invProvider}
                 onChange={(e) => setInvProvider(e.target.value)}
@@ -495,12 +513,14 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
               <input
                 type="number"
                 required
+                aria-label="Investment monthly amount"
                 placeholder="Monthly Amount (₹)"
                 value={invAmount}
                 onChange={(e) => setInvAmount(e.target.value)}
                 className="px-3 py-2 rounded-[12px] bg-white dark:bg-slate-900 border text-xs font-semibold"
               />
               <select
+                aria-label="Investment type"
                 value={invType}
                 onChange={(e) => setInvType(e.target.value as any)}
                 className="px-3 py-2 rounded-[12px] bg-white dark:bg-slate-900 border text-xs font-semibold"
@@ -554,7 +574,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
                 <span className="text-xs text-slate-400">Monthly auto-track</span>
-                <button onClick={() => onDeleteInvestment(item.id)} className="text-slate-400 hover:text-rose-500 cursor-pointer">
+                <button type="button" aria-label={`Delete investment ${item.title}`} onClick={() => onDeleteInvestment(item.id)} className="text-slate-400 hover:text-rose-500 cursor-pointer">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -577,7 +597,8 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
             <span className="text-xs font-normal text-slate-400">Total: {formatCurrency(totalSavings)}/mo</span>
           </h2>
           <button
-            onClick={() => setIsAddingSav(!isAddingSav)}
+            type="button"
+            onClick={() => { setEditingSaving(null); setIsAddingSav(!isAddingSav); }}
             className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-[12px] flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -642,7 +663,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
                 Cancel
               </button>
               <button type="submit" className="px-4 py-1.5 bg-amber-600 text-white font-bold text-xs rounded-[10px]">
-                Save Plan
+                {editingSaving ? 'Save changes' : 'Save Plan'}
               </button>
             </div>
           </form>
@@ -688,9 +709,7 @@ export const FinancialNotebookPage: React.FC<FinancialNotebookPageProps> = ({
                   <span className="text-xs text-slate-500 font-medium">
                     +{formatCurrency(item.monthlyContribution)}/mo
                   </span>
-                  <button onClick={() => onDeleteSaving(item.id)} className="text-slate-400 hover:text-rose-500 cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2"><button type="button" aria-label={`Edit savings plan ${item.title}`} onClick={() => { setEditingSaving(item); setSavTitle(item.title); setSavType(item.type); setSavCurrent(String(item.currentAmount)); setSavTarget(String(item.targetAmount)); setSavContribution(String(item.monthlyContribution)); setSavInterest(item.interestRate == null ? '' : String(item.interestRate)); setIsAddingSav(true); }} className="text-xs font-bold text-slate-500">Edit</button><button type="button" aria-label={`Delete savings plan ${item.title}`} onClick={() => { if (window.confirm(`Delete savings plan “${item.title}”?`)) onDeleteSaving(item.id); }} className="text-slate-400 hover:text-rose-500 cursor-pointer"><Trash2 className="w-4 h-4" /></button></div>
                 </div>
               </div>
             );

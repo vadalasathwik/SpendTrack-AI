@@ -122,6 +122,9 @@ export async function createExpense(userId: string, data: CreateExpenseInput) {
       });
     }
     categoryId = defaultCat.id;
+  } else {
+    const category = await prisma.category.findFirst({ where: { id: categoryId, userId: dbUserId } });
+    if (!category) throw new Error('Category not found');
   }
 
   const createdExpense = await prisma.expense.create({
@@ -185,6 +188,8 @@ export async function updateExpense(
     }
 
     if (data.categoryId !== undefined) {
+      const category = await tx.category.findFirst({ where: { id: data.categoryId, userId: dbUserId } });
+      if (!category) throw new Error('Category not found');
       updateData.category = { connect: { id: data.categoryId } };
     } else if (data.category !== undefined) {
       let cat = await tx.category.findFirst({

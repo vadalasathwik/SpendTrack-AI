@@ -1,12 +1,8 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { OAuth2Client } from "google-auth-library";
+import { CodeChallengeMethod, OAuth2Client } from "google-auth-library";
 import { prisma } from "../db/prisma.js";
-
-const getJwtSecret = () => {
-  const secret = (process.env.JWT_SECRET || "").trim();
-  return secret || "trackpay-default-jwt-secret-2026-production";
-};
+import { getJwtSecret } from "../auth/jwt.js";
 
 const getGoogleClientId = () => {
   return (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || "").trim();
@@ -16,8 +12,13 @@ const getGoogleClientSecret = () => {
   return (process.env.GOOGLE_CLIENT_SECRET || "").trim();
 };
 
-const getAppUrl = () => {
-  return (process.env.APP_URL || "http://localhost:5173").trim();
+export const getAppUrl = () => {
+  const configured = (process.env.APP_URL || "http://localhost:5173").trim();
+  const url = new URL(configured);
+  if ((process.env.NODE_ENV === "production" || process.env.VERCEL) && url.protocol !== "https:") {
+    throw new Error("APP_URL must use HTTPS in production");
+  }
+  return url.origin;
 };
 
 export const getRedirectUri = () => {
@@ -25,7 +26,7 @@ export const getRedirectUri = () => {
   return new URL("/api/auth/google/callback", appUrl).toString();
 };
 
-export const generateGoogleAuthUrl = () => {
+export const generateGoogleAuthUrl = (state: string, codeVerifier: string) => {
   const clientId = getGoogleClientId();
   const redirectUri = getRedirectUri();
 
@@ -41,6 +42,9 @@ export const generateGoogleAuthUrl = () => {
       "https://www.googleapis.com/auth/userinfo.email",
     ],
     prompt: "select_account",
+    state,
+    code_challenge_method: CodeChallengeMethod.S256,
+    code_challenge: crypto.createHash("sha256").update(codeVerifier).digest("base64url"),
   });
 };
 
@@ -48,12 +52,12 @@ export const hashToken = (token: string): string => {
   return crypto.createHash("sha256").update(token).digest("hex");
 };
 
-export const handleGoogleCallback = async (code: string, reqInfo: { userAgent?: string; ip?: string }) => {
+export const handleGoogleCallback = async (code: string, codeVerifier: string, reqInfo: { userAgent?: string; ip?: string }) => {
   const clientId = getGoogleClientId();
   const redirectUri = getRedirectUri();
   const oauth2Client = new OAuth2Client(clientId, getGoogleClientSecret(), redirectUri);
 
-  const { tokens } = await oauth2Client.getToken(code);
+  const { tokens } = await oauth2Client.getToken({ code, codeVerifier });
   oauth2Client.setCredentials(tokens);
 
   const userinfoRes = await oauth2Client.request<any>({
@@ -159,7 +163,18 @@ export const refreshSession = async (rawRefreshToken: string) => {
     throw new Error("Session expired or invalid. Please sign in again.");
   }
 
-  // Issue fresh 15-minute access token
+  // Rotate refresh token atomically. Reuse of the old token loses the compare-
+  // and-swap race and is rejected, which limits replay after rotation.
+  const refreshToken = crypto.randomBytes(40).toString("hex");
+  const rotation = await prisma.session.updateMany({
+    where: { id: session.id, refreshTokenHash },
+    data: { refreshTokenHash: hashToken(refreshToken), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+  });
+  if (rotation.count !== 1) {
+    throw new Error("Session was refreshed elsewhere. Please sign in again.");
+  }
+
+  // Issue fresh 15-minute access token.
   const accessToken = jwt.sign(
     {
       user: {
@@ -177,6 +192,7 @@ export const refreshSession = async (rawRefreshToken: string) => {
 
   return {
     accessToken,
+    refreshToken,
     user: session.user,
   };
 };

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, QrCode, Upload, Sparkles, User, Briefcase, Users, Store, ShieldCheck } from 'lucide-react';
 import { QRCategory } from '../../services/qrVaultStore.js';
 import { formatUPIPaymentString, generateQRCodeDataUrl } from '../../utils/qrGenerator.js';
+import { isSupportedQrImage, isValidUpiId } from '../../utils/qrValidation.js';
 
 interface AddQRModalProps {
   isOpen: boolean;
@@ -45,7 +46,7 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    if (!isSupportedQrImage(file)) {
       setError('Please select a valid image file (PNG, JPG, WEBP).');
       return;
     }
@@ -59,8 +60,9 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
     reader.readAsDataURL(file);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
 
     if (!name.trim()) {
@@ -73,7 +75,7 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
       let finalQrDataUrl = '';
 
       if (tab === 'UPI') {
-        if (!upiId.trim()) {
+        if (!isValidUpiId(upiId)) {
           setError('Please enter a valid UPI ID (e.g. name@okaxis).');
           setLoading(false);
           return;
@@ -128,7 +130,9 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            disabled={loading}
             className="p-2 rounded-full bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -173,11 +177,12 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-extrabold text-slate-300 uppercase tracking-wider mb-1.5">
+            <label htmlFor="qr-pass-name" className="block text-xs font-extrabold text-slate-300 uppercase tracking-wider mb-1.5">
               Pass / Payee Name *
             </label>
             <input
               type="text"
+              id="qr-pass-name"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -211,11 +216,12 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
           {tab === 'UPI' ? (
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-extrabold text-slate-300 uppercase tracking-wider mb-1.5">
+                <label htmlFor="qr-upi-id" className="block text-xs font-extrabold text-slate-300 uppercase tracking-wider mb-1.5">
                   UPI VPA / Handle *
                 </label>
                 <input
                   type="text"
+                  id="qr-upi-id"
                   required={tab === 'UPI'}
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
@@ -225,11 +231,13 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
                 />
               </div>
 
+              <div className="min-h-[160px] flex items-center justify-center">
               {previewDataUrl && (
                 <div className="p-3 bg-white rounded-2xl flex items-center justify-center max-w-[160px] mx-auto shadow-lg">
                   <img src={previewDataUrl} alt="Preview QR" className="w-32 h-32 object-contain" />
                 </div>
               )}
+              </div>
             </div>
           ) : (
             <div>
@@ -276,6 +284,7 @@ export const AddQRModal: React.FC<AddQRModalProps> = ({ isOpen, onClose, onSave 
             <button
               type="button"
               onClick={onClose}
+              disabled={loading}
               className="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-colors cursor-pointer"
             >
               Cancel

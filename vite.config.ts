@@ -94,7 +94,7 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 5173,
       strictPort: true,
-      hmr: {
+      hmr: mode === "test" ? false : {
         host: "localhost",
         port: 24678
       }

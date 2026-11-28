@@ -76,6 +76,8 @@ export const updateAccount = async (
   id: string,
   data: { name?: string; currentBalance?: number; availableBalance?: number; isDefault?: boolean }
 ) => {
+  const existing = await prisma.bankAccount.findFirst({ where: { id, userId } });
+  if (!existing) throw new Error("Account not found");
   if (data.isDefault) {
     await prisma.bankAccount.updateMany({
       where: { userId },

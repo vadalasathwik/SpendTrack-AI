@@ -48,7 +48,7 @@ import {
   deleteRecurringExpense,
   processDueRecurringExpenses,
 } from "./services/recurring.service.js";
-import { getIncomes, createIncome, deleteIncome } from "./services/income.service.js";
+import { getIncomes, createIncome, updateIncome, deleteIncome } from "./services/income.service.js";
 import { getReminders, createReminder, updateReminder, deleteReminder } from "./services/reminder.service.js";
 import { getInvestments, createInvestment, updateInvestment, deleteInvestment } from "./services/investment.service.js";
 import { getSavings, createSaving, updateSaving, deleteSaving } from "./services/savings.service.js";
@@ -693,6 +693,16 @@ router.post("/api/income", async (req: any, res: any) => {
     res.json(item);
   } catch (err: any) {
     res.status(400).json({ error: err.message || "Failed to create income record" });
+  }
+});
+
+router.put("/api/income/:id", async (req: any, res: any) => {
+  try {
+    const userId = req.user?.userId || req.user?.uid;
+    const item = await updateIncome(userId, req.params.id, req.body);
+    res.json(item);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || "Failed to update income record" });
   }
 });
 

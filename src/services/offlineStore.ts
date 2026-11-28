@@ -16,6 +16,7 @@ export interface OfflineMutation {
   status: 'pending' | 'syncing' | 'failed' | 'conflict';
   conflictData?: any;
   retryCount?: number;
+  ownerId: string;
 }
 
 const DB_NAME = 'SpendTrackOfflineOSDB';
@@ -25,6 +26,28 @@ export const DOMAIN_STORES = ['expenses', 'incomes', 'qr_vault', 'notes', 'plann
 export const QUEUE_STORE = 'write_queue';
 
 let dbInstance: IDBDatabase | null = null;
+let activeOwnerId: string | null = null;
+
+/**
+ * Browser caches are device-local. New records are bound to the authenticated
+ * user, and legacy unowned records are intentionally never read or replayed.
+ */
+export function setOfflineStoreUser(userId: string | null): void {
+  activeOwnerId = userId;
+}
+
+function requireOwner(): string {
+  if (!activeOwnerId) throw new Error('Offline storage is unavailable until authentication is complete.');
+  return activeOwnerId;
+}
+
+export function isOwnedByActiveUser(record: { ownerId?: string }, ownerId = activeOwnerId): boolean {
+  return Boolean(ownerId) && record.ownerId === ownerId;
+}
+
+function recordKey(ownerId: string, id: string): string {
+  return `${ownerId}:${id}`;
+}
 
 async function getDB(): Promise<IDBDatabase> {
   if (dbInstance) return dbInstance;
@@ -67,12 +90,13 @@ export async function saveCachedItem<T extends { id: string }>(
   item: T
 ): Promise<void> {
   const db = await getDB();
+  const ownerId = requireOwner();
   const encryptedPayload = await encryptLocalData(item);
 
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([entity], 'readwrite');
     const store = transaction.objectStore(entity);
-    const req = store.put({ id: item.id, cipherText: encryptedPayload, updatedAt: new Date().toISOString() });
+    const req = store.put({ id: recordKey(ownerId, item.id), ownerId, cipherText: encryptedPayload, updatedAt: new Date().toISOString() });
 
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error);
@@ -85,15 +109,30 @@ export async function saveAllCachedItems<T extends { id: string }>(
   items: T[]
 ): Promise<void> {
   const db = await getDB();
+  const ownerId = requireOwner();
+  const encryptedItems = await Promise.all(items.map(async (item) => ({
+    id: item.id,
+    cipherText: await encryptLocalData(item),
+  })));
+
+  const existingRecords = await new Promise<any[]>((resolve, reject) => {
+    const readTransaction = db.transaction([entity], 'readonly');
+    const request = readTransaction.objectStore(entity).getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+
   const transaction = db.transaction([entity], 'readwrite');
   const store = transaction.objectStore(entity);
 
-  // Clear existing before setting full collection
-  store.clear();
+  // Replace only this authenticated user's cache. Never clear another account's
+  // records on a shared device, and never touch legacy unowned records.
+  for (const existing of existingRecords) {
+    if (existing.ownerId === ownerId) store.delete(existing.id);
+  }
 
-  for (const item of items) {
-    const encryptedPayload = await encryptLocalData(item);
-    store.put({ id: item.id, cipherText: encryptedPayload, updatedAt: new Date().toISOString() });
+  for (const item of encryptedItems) {
+    store.put({ id: recordKey(ownerId, item.id), ownerId, cipherText: item.cipherText, updatedAt: new Date().toISOString() });
   }
 
   return new Promise((resolve, reject) => {
@@ -107,6 +146,7 @@ export async function getCachedItems<T>(
   entity: 'expenses' | 'incomes' | 'qr_vault' | 'notes' | 'planner'
 ): Promise<T[]> {
   const db = await getDB();
+  const ownerId = requireOwner();
 
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([entity], 'readonly');
@@ -117,7 +157,7 @@ export async function getCachedItems<T>(
       const records = req.result || [];
       try {
         const decryptedItems = await Promise.all(
-          records.map((r: { id: string; cipherText: string }) => decryptLocalData<T>(r.cipherText))
+          records.filter((r: { ownerId?: string }) => isOwnedByActiveUser(r, ownerId)).map((r: { id: string; cipherText: string }) => decryptLocalData<T>(r.cipherText))
         );
         resolve(decryptedItems);
       } catch (err) {
@@ -136,14 +176,19 @@ export async function deleteCachedItem(
   id: string
 ): Promise<void> {
   const db = await getDB();
+  const ownerId = requireOwner();
 
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([entity], 'readwrite');
     const store = transaction.objectStore(entity);
-    const req = store.delete(id);
-
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+    const getReq = store.get(recordKey(ownerId, id));
+    getReq.onsuccess = () => {
+      if (getReq.result?.ownerId !== ownerId) return resolve();
+      const req = store.delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    };
+    getReq.onerror = () => reject(getReq.error);
   });
 }
 
@@ -151,10 +196,11 @@ export async function deleteCachedItem(
    Offline Write Queue Operations
 -------------------------------------------------------- */
 
-export async function enqueueMutation(mutation: Omit<OfflineMutation, 'id' | 'timestamp' | 'status'>): Promise<OfflineMutation> {
+export async function enqueueMutation(mutation: Omit<OfflineMutation, 'id' | 'timestamp' | 'status' | 'ownerId'>): Promise<OfflineMutation> {
   const db = await getDB();
+  const ownerId = requireOwner();
   const fullMutation: OfflineMutation = {
-    ...mutation,
+    ...mutation, ownerId,
     id: `q_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     timestamp: new Date().toISOString(),
     status: 'pending',
@@ -173,6 +219,7 @@ export async function enqueueMutation(mutation: Omit<OfflineMutation, 'id' | 'ti
 
 export async function getPendingMutations(): Promise<OfflineMutation[]> {
   const db = await getDB();
+  const ownerId = requireOwner();
 
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([QUEUE_STORE], 'readonly');
@@ -180,7 +227,7 @@ export async function getPendingMutations(): Promise<OfflineMutation[]> {
     const req = store.getAll();
 
     req.onsuccess = () => {
-      const all: OfflineMutation[] = req.result || [];
+      const all: OfflineMutation[] = (req.result || []).filter((item: OfflineMutation) => item.ownerId === ownerId);
       // Sort chronologically by timestamp
       all.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
       resolve(all);
@@ -192,14 +239,19 @@ export async function getPendingMutations(): Promise<OfflineMutation[]> {
 
 export async function removeMutation(id: string): Promise<void> {
   const db = await getDB();
+  const ownerId = requireOwner();
 
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([QUEUE_STORE], 'readwrite');
     const store = transaction.objectStore(QUEUE_STORE);
-    const req = store.delete(id);
-
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      if (getReq.result?.ownerId !== ownerId) return resolve();
+      const req = store.delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    };
+    getReq.onerror = () => reject(getReq.error);
   });
 }
 
@@ -209,6 +261,7 @@ export async function updateMutationStatus(
   conflictData?: any
 ): Promise<void> {
   const db = await getDB();
+  const ownerId = requireOwner();
 
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([QUEUE_STORE], 'readwrite');
@@ -217,7 +270,7 @@ export async function updateMutationStatus(
 
     getReq.onsuccess = () => {
       const item: OfflineMutation | undefined = getReq.result;
-      if (!item) return resolve();
+      if (!item || item.ownerId !== ownerId) return resolve();
 
       item.status = status;
       if (conflictData) item.conflictData = conflictData;

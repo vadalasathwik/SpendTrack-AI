@@ -18,6 +18,7 @@ import {
   sendApiError,
 } from "./middleware/apiError.js";
 import { aiChatRateLimit, receiptScanRateLimit } from "./middleware/rateLimit.js";
+import { validateEnvironment } from "./config/env.js";
 
 dotenv.config();
 
@@ -43,11 +44,12 @@ const authRateLimiter = rateLimit({
 });
 
 export function createExpressApp() {
+  validateEnvironment();
   assertJwtSecretConfigured();
 
   const app = express();
 
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(helmet({ contentSecurityPolicy: false, referrerPolicy: { policy: "no-referrer" }, hsts: process.env.NODE_ENV === "production" ? undefined : false }));
   app.use(compression());
 
   app.use(
@@ -90,7 +92,15 @@ export function createExpressApp() {
   });
 
   // Google authentication with rate limiting
-  app.use("/api/auth", authRateLimiter, authRoutes);
+  app.use("/api/auth", (req, res, next) => {
+    // The test-session fixture is already restricted to NODE_ENV=test,
+    // E2E_TEST_MODE=true and the disposable spendtrack_test database. Do not
+    // let the production auth limiter make a long browser suite flaky.
+    if (req.path === "/test/session" && process.env.NODE_ENV === "test" && process.env.E2E_TEST_MODE === "true") {
+      return next();
+    }
+    return authRateLimiter(req, res, next);
+  }, authRoutes);
 
   // Authenticate JWT for all subsequent /api routes
   app.use(authenticateJWT);

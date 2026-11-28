@@ -582,6 +582,13 @@ export const SpendTrackApi = {
     });
   },
 
+  async updateIncome(id: string, data: { title?: string; amount?: number }) {
+    return apiFetch<any>(`/api/income/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+
   async deleteIncome(id: string) {
     return apiFetch<{ success: boolean }>(`/api/income/${id}`, {
       method: "DELETE",

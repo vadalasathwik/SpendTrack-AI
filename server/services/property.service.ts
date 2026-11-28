@@ -6,43 +6,6 @@ export async function getPropertyIntelligence(userId: string) {
     orderBy: { createdAt: "desc" },
   });
 
-  // Seed initial sample data if none exists so user always has live context
-  if (properties.length === 0) {
-    await prisma.propertyAsset.createMany({
-      data: [
-        {
-          userId,
-          title: "Prime Residency Apartment 3BHK",
-          propertyType: "APARTMENT",
-          purchaseValue: 8500000,
-          currentMarketValue: 11500000,
-          loanLinked: 4200000,
-          rentalIncome: 32000,
-          appreciationRate: 7.2,
-          documentsLinked: 3,
-          notes: "Occupied by tenant since 2023",
-        },
-        {
-          userId,
-          title: "Greenfield Villa Plot (Plot #42)",
-          propertyType: "LAND",
-          purchaseValue: 3500000,
-          currentMarketValue: 5200000,
-          loanLinked: 0,
-          rentalIncome: 0,
-          appreciationRate: 9.5,
-          documentsLinked: 2,
-          notes: "Clear title, DTCP approved",
-        },
-      ],
-    });
-
-    properties = await prisma.propertyAsset.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-    });
-  }
-
   const totalPropertyWealth = properties.reduce(
     (sum, p) => sum + p.currentMarketValue,
     0

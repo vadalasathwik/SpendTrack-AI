@@ -5,6 +5,7 @@ interface AddIncomeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (data: { title: string; amount: number; date?: string; paymentMethod?: string; notes?: string }) => Promise<void>;
+  editIncome?: { id: string; title?: string; amount?: number } | null;
 }
 
 const INCOME_SOURCES = ['Salary', 'Freelance', 'Business', 'Bonus', 'Investment Return', 'Gift / Other'];
@@ -14,6 +15,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  editIncome,
 }) => {
   const [title, setTitle] = useState('Salary');
   const [amount, setAmount] = useState('');
@@ -27,15 +29,15 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setTitle('Salary');
-      setAmount('');
+      setTitle(editIncome?.title || 'Salary');
+      setAmount(editIncome?.amount == null ? '' : String(editIncome.amount));
       setDate(new Date().toISOString().split('T')[0]);
       setPaymentMethod('Bank Transfer');
       setNotes('');
       setError(null);
       setTimeout(() => amountInputRef.current?.focus(), 100);
     }
-  }, [isOpen]);
+  }, [isOpen, editIncome]);
 
   if (!isOpen) return null;
 
@@ -88,7 +90,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                Add Income
+                {editIncome ? 'Edit Income' : 'Add Income'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Record salary, freelance, or inflow credits
@@ -229,7 +231,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
               className="px-5 py-2.5 text-xs font-extrabold text-white bg-cyan-600 hover:bg-cyan-500 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 min-h-[44px]"
             >
               <Check className="w-4 h-4" />
-              <span>{isSubmitting ? 'Saving...' : 'Save Income'}</span>
+              <span>{isSubmitting ? 'Saving...' : editIncome ? 'Update Income' : 'Save Income'}</span>
             </button>
           </div>
         </form>

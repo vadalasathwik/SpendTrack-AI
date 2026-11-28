@@ -20,6 +20,7 @@ import { AppleWalletQRCard } from '../components/qrVault/AppleWalletQRCard.js';
 import { FullScreenQRModal } from '../components/qrVault/FullScreenQRModal.js';
 import { AddQRModal } from '../components/qrVault/AddQRModal.js';
 import { GlassCard } from '../components/ui/GlassCard.js';
+import { useUser } from '../context/UserContext.js';
 
 export interface SavedUpiItem {
   id: string;
@@ -48,6 +49,7 @@ const STORAGE_KEY_UPIS = 'spendtrack_vault_upis';
 const STORAGE_KEY_BANKS = 'spendtrack_vault_bank_records';
 
 export const WalletPage: React.FC = () => {
+  const { user } = useUser();
   const [activeTab, setActiveTab] = useState<'qr' | 'upi' | 'bank'>('qr');
 
   // QR Vault State
@@ -99,7 +101,7 @@ export const WalletPage: React.FC = () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [user?.id]);
 
   const loadQRItems = async () => {
     try {
@@ -110,9 +112,20 @@ export const WalletPage: React.FC = () => {
     }
   };
 
+  const handleSaveQR = async (data: {
+    name: string;
+    category: QRVaultItem['category'];
+    upiId?: string;
+    qrDataUrl: string;
+    notes?: string;
+  }): Promise<void> => {
+    await QRVaultStore.saveQRCode({ ...data, isFavorite: false });
+    await loadQRItems();
+  };
+
   const loadUpiItems = () => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_UPIS);
+      const raw = user?.id ? localStorage.getItem(`${STORAGE_KEY_UPIS}:${user.id}`) : null;
       if (raw) {
         setUpiItems(JSON.parse(raw));
       }
@@ -122,13 +135,14 @@ export const WalletPage: React.FC = () => {
   const saveUpiItemsToStore = (items: SavedUpiItem[]) => {
     setUpiItems(items);
     try {
-      localStorage.setItem(STORAGE_KEY_UPIS, JSON.stringify(items));
+      if (!user?.id) return;
+      localStorage.setItem(`${STORAGE_KEY_UPIS}:${user.id}`, JSON.stringify(items));
     } catch (e) {}
   };
 
   const loadBankRecords = () => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_BANKS);
+      const raw = user?.id ? localStorage.getItem(`${STORAGE_KEY_BANKS}:${user.id}`) : null;
       if (raw) {
         setBankRecords(JSON.parse(raw));
       }
@@ -138,7 +152,8 @@ export const WalletPage: React.FC = () => {
   const saveBankRecordsToStore = (records: SavedBankRecord[]) => {
     setBankRecords(records);
     try {
-      localStorage.setItem(STORAGE_KEY_BANKS, JSON.stringify(records));
+      if (!user?.id) return;
+      localStorage.setItem(`${STORAGE_KEY_BANKS}:${user.id}`, JSON.stringify(records));
     } catch (e) {}
   };
 
@@ -299,14 +314,14 @@ export const WalletPage: React.FC = () => {
                 <ShieldCheck className="w-4 h-4" />
               </span>
               <span className="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">
-                256-bit AES Client Encrypted
+                QR passes use local AES-GCM encryption
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
               Personal Financial Vault
             </h1>
             <p className="text-xs text-slate-400 font-medium mt-0.5">
-              Secure client-side storage for QR codes, UPI handles, and bank details
+              QR passes are encrypted in IndexedDB. UPI and bank records are user-scoped browser storage and sensitive values are masked in the interface.
             </p>
           </div>
 
@@ -339,7 +354,7 @@ export const WalletPage: React.FC = () => {
         <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
           <div className="flex items-center gap-1.5 font-medium">
             <Database className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{isOnline ? 'Offline Storage Ready (IndexedDB)' : 'Offline Local Storage'}</span>
+            <span>{isOnline ? 'QR: encrypted IndexedDB · UPI/bank: local browser storage' : 'Offline local browser storage'}</span>
           </div>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
             No External Bank Sync
@@ -830,11 +845,12 @@ export const WalletPage: React.FC = () => {
 
             <form onSubmit={handleSaveUpi} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="vault-upi-name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Name / Label <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  id="vault-upi-name"
                   required
                   placeholder="e.g. Personal GPay, Salary UPI"
                   value={upiName}
@@ -844,11 +860,12 @@ export const WalletPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="vault-upi-id" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   UPI ID (VPA) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  id="vault-upi-id"
                   required
                   placeholder="username@okaxis"
                   value={upiIdInput}
@@ -912,11 +929,12 @@ export const WalletPage: React.FC = () => {
 
             <form onSubmit={handleSaveBankRecord} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="vault-bank-holder" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Account Holder Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  id="vault-bank-holder"
                   required
                   placeholder="e.g. Sathwik Vadala"
                   value={holderName}
@@ -927,11 +945,12 @@ export const WalletPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label htmlFor="vault-bank-name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Bank Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
+                    id="vault-bank-name"
                     required
                     placeholder="HDFC Bank"
                     value={bankName}
@@ -941,7 +960,7 @@ export const WalletPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label htmlFor="vault-bank-name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Account Type
                   </label>
                   <select
@@ -959,11 +978,12 @@ export const WalletPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="vault-bank-account-number" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Account Number <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  id="vault-bank-account-number"
                   required
                   placeholder="50100012345678"
                   value={accountNumber}
@@ -979,6 +999,7 @@ export const WalletPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    id="vault-bank-name"
                     placeholder="HDFC0000240"
                     value={ifsc}
                     onChange={(e) => setIfsc(e.target.value.toUpperCase())}
@@ -1029,11 +1050,12 @@ export const WalletPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="vault-bank-account-number" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Branch Address
                 </label>
                 <input
                   type="text"
+                  id="vault-bank-account-number"
                   placeholder="Full street address..."
                   value={branchAddress}
                   onChange={(e) => setBranchAddress(e.target.value)}
@@ -1079,7 +1101,7 @@ export const WalletPage: React.FC = () => {
       <AddQRModal
         isOpen={isAddQRModalOpen}
         onClose={() => setIsAddQRModalOpen(false)}
-        onSaveSuccess={loadQRItems}
+        onSave={handleSaveQR}
       />
 
       <FullScreenQRModal

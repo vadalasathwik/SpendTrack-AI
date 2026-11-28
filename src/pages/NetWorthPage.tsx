@@ -189,13 +189,13 @@ export const NetWorthPage: React.FC = () => {
 
   const handleCreateVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vehName || !vehPrice) return;
+    if (!vehName || !vehPrice || !vehResale || Number(vehResale) < 0) return;
     try {
       await SpendTrackApi.createVehicle({
         name: vehName,
         vehicleType: vehType,
         purchasePrice: Number(vehPrice),
-        resaleValue: Number(vehResale || Number(vehPrice) * 0.75),
+        resaleValue: Number(vehResale),
         fuelCost: Number(vehFuel || 0),
         insurance: Number(vehInsurance || 0),
       });
@@ -224,10 +224,10 @@ export const NetWorthPage: React.FC = () => {
   const totalLiabilities = netWorthData?.totalLiabilities ?? 0;
   const netWorth = netWorthData?.netWorth ?? 0;
   const liabilityRatioPct = netWorthData?.liabilityRatioPct ?? 0;
-  const monthlyGrowthPct = netWorthData?.monthlyGrowthPct ?? 3.8;
+  const monthlyGrowthPct = netWorthData?.monthlyGrowthPct ?? null;
   const assetsList = netWorthData?.assetsList ?? [];
   const liabilitiesList = netWorthData?.liabilitiesList ?? [];
-  const aiInsight = netWorthData?.aiInsight || `Net worth position is ₹${netWorth.toLocaleString('en-IN')}.`;
+  const aiInsight = netWorthData?.aiInsight || 'No verified net-worth insight is available yet.';
 
   return (
     <div className="space-y-8 pb-28 max-w-[1440px] mx-auto animate-in fade-in duration-300">
@@ -236,7 +236,7 @@ export const NetWorthPage: React.FC = () => {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold mb-2">
             <Vault className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Enterprise Wealth OS v4.7.0</span>
+            <span>Net Worth</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <TrendingUp className="w-7 h-7 text-emerald-500" />
@@ -274,7 +274,7 @@ export const NetWorthPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-1.5 mt-2 text-xs font-bold text-emerald-400">
             <ArrowUpRight className="w-4 h-4" />
-            <span>+{monthlyGrowthPct}% this month</span>
+            <span>{monthlyGrowthPct === null ? 'Growth unavailable' : `+${monthlyGrowthPct}% this month`}</span>
           </div>
         </GlassCard>
 
@@ -417,8 +417,8 @@ export const NetWorthPage: React.FC = () => {
               <div className="text-xl font-black text-white font-mono">₹{vehicleData.totalDepreciation?.toLocaleString('en-IN')}</div>
             </div>
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-1">
-              <span className="text-xs font-bold text-amber-300">AI Best Resale Window</span>
-              <div className="text-xl font-black text-white font-mono">Year {vehicleData.bestResaleYear}</div>
+              <span className="text-xs font-bold text-amber-300">Vehicle records</span>
+              <div className="text-xl font-black text-white font-mono">{vehicleData.vehicles?.length ?? 0}</div>
             </div>
           </div>
         )}
@@ -487,7 +487,7 @@ export const NetWorthPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-black text-emerald-400 font-mono">₹{asset.amount.toLocaleString('en-IN')}</span>
-                  <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-rose-400 cursor-pointer">
+                  <button type="button" aria-label={`Delete asset ${asset.name}`} onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-rose-400 cursor-pointer">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -514,7 +514,7 @@ export const NetWorthPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-black text-rose-400 font-mono">₹{liab.amount.toLocaleString('en-IN')}</span>
-                  <button onClick={() => handleDeleteLiability(liab.id)} className="text-slate-500 hover:text-rose-400 cursor-pointer">
+                  <button type="button" aria-label={`Delete liability ${liab.name}`} onClick={() => handleDeleteLiability(liab.id)} className="text-slate-500 hover:text-rose-400 cursor-pointer">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -651,10 +651,11 @@ export const NetWorthPage: React.FC = () => {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1">Resale Value (₹)</label>
+                  <label className="block text-slate-400 font-bold mb-1">Current estimated resale value (₹)</label>
                   <input
                     type="number"
-                    placeholder="850000"
+                    placeholder="Enter your estimate"
+                    required
                     value={vehResale}
                     onChange={(e) => setVehResale(e.target.value)}
                     className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white"

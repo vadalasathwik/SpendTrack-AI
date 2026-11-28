@@ -7,4 +7,33 @@ coverage/
 .env*
 !.env.example
 
+# Browser automation output and temporary authentication state
+test-results/
+playwright-report/
+playwright/.cache/
+playwright/.auth/
+storage-state*.json
+auth-state*.json
+*.trace.zip
+*.har
+*.webm
+
+# Local databases, exports, and backup artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.backup
+*.bak
+backups/
+local-backups/
+server/data/workspaces.json
+
+# Generated reports and temporary files
+.nyc_output/
+tmp/
+temp/
+*.tmp
+
 /generated/prisma

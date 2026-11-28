@@ -8,19 +8,18 @@ const cwd = process.cwd();
 const envLocalPath = path.resolve(cwd, ".env.local");
 const envPath = path.resolve(cwd, ".env");
 
-if (fs.existsSync(envLocalPath)) {
-  dotenv.config({ path: envLocalPath });
-}
-if (fs.existsSync(envPath)) {
-  dotenv.config({ path: envPath });
-}
-dotenv.config();
+// Explicit process variables always win. Load .env.local first, then .env only
+// for values not already supplied. The app import is dynamic so its startup
+// validation cannot run before this configuration is available.
+dotenv.config({ path: envLocalPath, override: false });
+dotenv.config({ path: envPath, override: false });
 
-import { createExpressApp } from "./server/app.js";
-
+const { createExpressApp } = await import("./server/app.js");
 const app = createExpressApp();
 const PORT = process.env.PORT || 3000;
-const isDev = process.env.NODE_ENV === "development";
+// Tests must exercise the current Vite source rather than a potentially stale
+// production build. Only production serves the immutable dist directory.
+const isDev = process.env.NODE_ENV !== "production";
 
 function serveStatic(expressApp: express.Application) {
   const distPath = path.resolve(cwd, "dist");
@@ -33,7 +32,10 @@ function serveStatic(expressApp: express.Application) {
 async function setupVite(expressApp: express.Application) {
   const { createServer: createViteServer } = await import("vite");
   const vite = await createViteServer({
-    server: { middlewareMode: true },
+    // The isolated Playwright middleware server does not need HMR. Disabling
+    // it in test avoids a separate Vite websocket and keeps console-error
+    // assertions focused on application failures.
+    server: { middlewareMode: true, hmr: process.env.NODE_ENV === "test" ? false : undefined },
     appType: "custom",
   });
 

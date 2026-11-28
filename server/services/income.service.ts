@@ -5,6 +5,8 @@ export interface CreateIncomeData {
   amount: number;
 }
 
+export type UpdateIncomeData = Partial<CreateIncomeData>;
+
 export async function getIncomes(userId: string) {
   return prisma.income.findMany({
     where: { userId },
@@ -39,5 +41,21 @@ export async function deleteIncome(userId: string, id: string) {
 
   return prisma.income.delete({
     where: { id },
+  });
+}
+
+export async function updateIncome(userId: string, id: string, data: UpdateIncomeData) {
+  const existing = await prisma.income.findFirst({ where: { id, userId } });
+  if (!existing) throw new Error("Income record not found");
+  if (data.title !== undefined && !data.title.trim()) throw new Error("Income title is required");
+  if (data.amount !== undefined && (!Number.isFinite(Number(data.amount)) || Number(data.amount) < 0)) {
+    throw new Error("Valid income amount is required");
+  }
+  return prisma.income.update({
+    where: { id },
+    data: {
+      ...(data.title !== undefined ? { title: data.title.trim() } : {}),
+      ...(data.amount !== undefined ? { amount: Number(data.amount) } : {}),
+    },
   });
 }

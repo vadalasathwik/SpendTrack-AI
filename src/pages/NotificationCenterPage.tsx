@@ -189,6 +189,8 @@ export const NotificationCenterPage: React.FC<NotificationCenterPageProps> = ({
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 <button
+                  type="button"
+                  aria-label={`${rem.completed ? 'Reopen' : 'Complete'} reminder ${rem.title}`}
                   onClick={() => onUpdateReminder(rem.id, { completed: !rem.completed })}
                   className="p-1 text-slate-400 hover:text-emerald-600 cursor-pointer"
                 >
@@ -213,7 +215,7 @@ export const NotificationCenterPage: React.FC<NotificationCenterPageProps> = ({
                   {rem.priority}
                 </span>
 
-                <button onClick={() => onDeleteReminder(rem.id)} className="text-slate-400 hover:text-rose-500 cursor-pointer p-1">
+                <button type="button" aria-label={`Delete reminder ${rem.title}`} onClick={() => onDeleteReminder(rem.id)} className="text-slate-400 hover:text-rose-500 cursor-pointer p-1">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>

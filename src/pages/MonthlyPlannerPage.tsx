@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   ArrowDownLeft,
   Plus,
+  Bell,
 } from 'lucide-react';
 import {
   EmiItem,
@@ -36,6 +37,7 @@ interface MonthlyPlannerPageProps {
   expenses?: Expense[];
   onOpenBudgets?: () => void;
   onNavigateToTab?: (tab: string) => void;
+  onAddRecurring?: () => void;
   onOpenAddExpense?: () => void;
 }
 
@@ -46,7 +48,9 @@ export interface UnifiedPlannerItem {
   amount: number;
   dateStr: string;
   type: 'Salary' | 'EMI' | 'SIP' | 'RD' | 'FD' | 'Goal' | 'Insurance' | 'Recurring Bill' | 'Reminder';
-  status: 'Upcoming' | 'Paid' | 'Overdue';
+  // This planner has no occurrence-level settlement model. A calendar date
+  // must never be displayed as evidence that a bill or contribution was paid.
+  status: 'Scheduled';
   categoryLabel: string;
   rawDate: Date;
 }
@@ -84,6 +88,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
   savings = [],
   recurringExpenses = [],
   onNavigateToTab,
+  onAddRecurring,
 }) => {
   const [activeTab, setActiveTab] = useState<'upcoming' | 'timeline' | 'calendar' | 'recurring'>('upcoming');
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
@@ -96,7 +101,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
   const monthName = currentDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDayOfWeek = new Date(year, month, 1).getDay();
-
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
   const todayDateNum = today.getDate();
@@ -112,9 +116,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(inc.source || inc.title, 'Salary Inflow');
       const itemDate = new Date(year, month, payDay);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum >= payDay) status = 'Paid';
-
       items.push({
         id: `inc-${inc.id || Math.random()}`,
         day: payDay,
@@ -122,7 +123,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'Salary',
-        status,
+        status: 'Scheduled',
         categoryLabel: 'Verified Income Credit',
         rawDate: itemDate,
       });
@@ -135,9 +136,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(`${emi.title}${emi.bank ? ` (${emi.bank})` : ''}`, 'Loan EMI');
       const itemDate = new Date(year, month, due);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > due) status = 'Paid';
-
       items.push({
         id: `emi-${emi.id || Math.random()}`,
         day: due,
@@ -145,7 +143,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'EMI',
-        status,
+        status: 'Scheduled',
         categoryLabel: 'Loan EMI Payment',
         rawDate: itemDate,
       });
@@ -160,9 +158,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(`${inv.title}${inv.provider ? ` (${inv.provider})` : ''}`, 'SIP Investment');
       const itemDate = new Date(year, month, day);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > day) status = 'Paid';
-
       items.push({
         id: `inv-${inv.id || Math.random()}`,
         day,
@@ -170,7 +165,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'SIP',
-        status,
+        status: 'Scheduled',
         categoryLabel: 'SIP Deposit',
         rawDate: itemDate,
       });
@@ -184,9 +179,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(`${sav.title} (${sav.type})`, 'Savings Goal');
       const itemDate = new Date(year, month, day);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > day) status = 'Paid';
-
       items.push({
         id: `sav-${sav.id || Math.random()}`,
         day,
@@ -194,7 +186,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: isFD ? 'FD' : 'RD',
-        status,
+        status: 'Scheduled',
         categoryLabel: isFD ? 'Fixed Deposit' : 'Recurring Deposit',
         rawDate: itemDate,
       });
@@ -217,9 +209,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const categoryLabel = getRecurringCategoryLabel(bill);
       const itemDate = new Date(year, month, day);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > day) status = 'Paid';
-
       items.push({
         id: `rec-${bill.id || Math.random()}`,
         day,
@@ -227,14 +216,14 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'Recurring Bill',
-        status,
+        status: 'Scheduled',
         categoryLabel,
         rawDate: itemDate,
       });
     });
 
     return items.sort((a, b) => a.day - b.day);
-  }, [incomes, emis, investments, savings, recurringExpenses, daysInMonth, year, month, isCurrentMonth, todayDateNum]);
+  }, [incomes, emis, investments, savings, recurringExpenses, daysInMonth, year, month]);
 
   // Timeline items formatted for WealthTimeline component
   const timelineItems = useMemo<TimelineEventItem[]>(() => {
@@ -344,6 +333,15 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
             </p>
           </div>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" onClick={onAddRecurring} className="min-h-[44px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center justify-center gap-2">
+          <Repeat className="w-4 h-4" /> Add recurring bill
+        </button>
+        <button type="button" onClick={() => onNavigateToTab?.('notifications')} className="min-h-[44px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-extrabold flex items-center justify-center gap-2">
+          <Bell className="w-4 h-4" /> Add reminder
+        </button>
       </div>
 
       {/* ------------------------------------------------------------- */}
@@ -480,11 +478,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
                     </div>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        item.status === 'Paid'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : item.status === 'Overdue'
-                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                       }`}
                     >
                       {item.status}
@@ -725,7 +719,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
                     {evt.categoryLabel} • Status:{' '}
-                    <span className={evt.status === 'Paid' ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
+                    <span className="text-sky-700 dark:text-sky-300 font-bold">
                       {evt.status}
                     </span>
                   </p>

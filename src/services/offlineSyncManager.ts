@@ -12,6 +12,7 @@ import {
   saveCachedItem,
   deleteCachedItem,
   OfflineMutation,
+  setOfflineStoreUser,
 } from './offlineStore.js';
 import { SpendTrackApi } from './api.js';
 
@@ -50,6 +51,12 @@ class OfflineSyncManagerClass {
 
   public isOnline(): boolean {
     return this.onlineStatus;
+  }
+
+  public setAuthenticatedUser(userId: string | null): void {
+    setOfflineStoreUser(userId);
+    this.activeConflict = null;
+    this.notifyListeners();
   }
 
   public async queueMutation(
