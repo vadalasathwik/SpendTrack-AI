@@ -20,12 +20,16 @@ import { Expense, RecurringExpense, CategoryItem, DateRange } from '../types.js'
 import { AIChatMessage } from '../services/aiService.js';
 import { parseAndExecuteLocalAiIntent } from '../services/localAiParser.js';
 import { formatCurrency } from '../utils/calculations.js';
+import { SpendTrackApi } from '../services/api.js';
 
 interface AIAssistantPageProps {
   expenses: Expense[];
   recurringExpenses: RecurringExpense[];
   categories?: CategoryItem[];
   incomes?: any[];
+  investments?: any[];
+  savings?: any[];
+  emis?: any[];
   dateRange?: DateRange;
   initialQuestion?: string | null;
   onClearInitialQuestion?: () => void;
@@ -78,6 +82,15 @@ const DEFAULT_WELCOME_MESSAGE: AIChatMessage = {
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
 
+function renderAssistantText(text: string) {
+  return text.split('\n').map((line, index) => (
+    <React.Fragment key={`${index}-${line}`}>
+      {line.replace(/\*\*/g, '').replace(/`/g, '')}
+      {index < text.split('\n').length - 1 && <br />}
+    </React.Fragment>
+  ));
+}
+
 export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
   expenses = [],
   recurringExpenses = [],
@@ -86,10 +99,15 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
   initialQuestion,
   onClearInitialQuestion,
   onRefreshData,
+  investments = [],
+  savings = [],
+  emis = [],
 }) => {
   const [messages, setMessages] = useState<AIChatMessage[]>([DEFAULT_WELCOME_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [conversationHistory, setConversationHistory] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
+  const [pendingDraft, setPendingDraft] = useState<{ id: string; type: string; payload: Record<string, unknown> } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -145,13 +163,13 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
     setIsLoading(true);
 
     try {
-      const result = await parseAndExecuteLocalAiIntent(textToSend, {
-        expenses,
-        recurringExpenses,
-        categories,
-        incomes,
-        onRefreshData,
-      });
+      let result: { message: string; draft?: { id: string; type: string; payload: Record<string, unknown> } };
+      try {
+        result = await SpendTrackApi.askCfo(textToSend);
+      } catch {
+        result = await parseAndExecuteLocalAiIntent(textToSend, { expenses, recurringExpenses, categories, incomes, investments, savings, emis, history: conversationHistory, onRefreshData });
+      }
+      if (result.draft) setPendingDraft(result.draft);
 
       const assistantMsg: AIChatMessage = {
         id: `ast_${Date.now()}`,
@@ -161,6 +179,7 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
+      setConversationHistory((prev) => [...prev, { role: 'user', content: textToSend.trim() }, { role: 'assistant', content: result.message }].slice(-12));
     } catch (err: any) {
       setMessages((prev) => [
         ...prev,
@@ -174,6 +193,18 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const confirmDraft = async () => {
+    if (!pendingDraft) return;
+    await SpendTrackApi.confirmCfoDraft(pendingDraft.id);
+    setPendingDraft(null);
+    onRefreshData?.();
+  };
+  const cancelDraft = async () => {
+    if (!pendingDraft) return;
+    await SpendTrackApi.cancelCfoDraft(pendingDraft.id);
+    setPendingDraft(null);
   };
 
   const handleCopyMessage = (id: string, text: string) => {
@@ -204,7 +235,10 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
 
         <button
           type="button"
-          onClick={() => setMessages([DEFAULT_WELCOME_MESSAGE])}
+          onClick={() => {
+            setMessages([DEFAULT_WELCOME_MESSAGE]);
+            setConversationHistory([]);
+          }}
           className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer self-start sm:self-center flex items-center gap-1.5"
         >
           <RotateCcw className="w-3.5 h-3.5" />
@@ -276,7 +310,7 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
                         : 'bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 rounded-tl-xs'
                     }`}
                   >
-                    <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                    <div className="whitespace-pre-wrap break-words">{renderAssistantText(msg.content)}</div>
                     <div
                       className={`mt-2 flex items-center justify-end gap-2 text-[10px] ${
                         isUser ? 'text-white/80 font-bold' : 'text-slate-400 font-medium'
@@ -303,6 +337,13 @@ export const AIAssistantPage: React.FC<AIAssistantPageProps> = ({
                 </div>
               );
             })}
+            {pendingDraft && (
+              <div className="rounded-2xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-3">
+                <div className="text-xs font-black uppercase tracking-wide text-amber-800 dark:text-amber-200">Review before saving</div>
+                <pre className="text-xs whitespace-pre-wrap text-slate-700 dark:text-slate-200">{JSON.stringify(pendingDraft.payload, null, 2)}</pre>
+                <div className="flex gap-2"><button type="button" onClick={confirmDraft} className="rounded-xl bg-emerald-600 text-white px-3 py-2 text-xs font-bold">Confirm and save</button><button type="button" onClick={cancelDraft} className="rounded-xl bg-slate-200 dark:bg-slate-800 px-3 py-2 text-xs font-bold">Cancel</button></div>
+              </div>
+            )}
 
             {/* Loading Indicator */}
             {isLoading && (

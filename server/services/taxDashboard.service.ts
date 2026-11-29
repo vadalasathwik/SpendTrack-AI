@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getTaxDashboard(userId: string, targetFy: string = 'FY 2025-26') {
   // Aggregate live income, investments, and home loan interest
@@ -81,8 +80,8 @@ export async function getTaxDashboard(userId: string, targetFy: string = 'FY 202
 Gross Income: ₹${annualGrossIncome}.
 Old Regime Tax: ₹${oldRegimeTotalTax}, New Regime Tax: ₹${newRegimeTotalTax}.
 80C Utilized: ₹${total80CDeduction}/1.5L. 80D Utilized: ₹${total80DDeduction}/25k. Sec 24 Home Loan Interest: ₹${totalSec24Deduction}.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

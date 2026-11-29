@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getFamilyWorkspace(userId: string) {
   const members = await prisma.familyMember.findMany({
@@ -44,8 +43,8 @@ export async function getFamilyWorkspace(userId: string) {
   if (ai && members.length > 0) {
     try {
       const prompt = `Provide a 2-sentence household financial planning advice for a family of ${members.length} members with Net Worth ₹${totalHouseholdNetWorth} and ${totalInsurancePolicies} active insurance policies.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getPortfolioSummary(userId: string) {
   const holdings = await prisma.portfolioHolding.findMany({
@@ -53,8 +52,8 @@ Asset Allocation: ${JSON.stringify(assetAllocation)}.
 Sector Exposure: ${JSON.stringify(sectorExposure)}.
 
 Provide a 2-sentence executive summary of portfolio risk, diversification, and optimization tips.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

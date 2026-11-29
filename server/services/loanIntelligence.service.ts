@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getLoanIntelligence(userId: string) {
   const emis = await prisma.emiItem.findMany({
@@ -56,8 +55,8 @@ Total Loans: ${emis.length}, Total Outstanding: ₹${totalOutstanding}, Total Mo
 Loans Details: ${JSON.stringify(loanBreakdown.map((l) => ({ bank: l.bank, rate: l.interestRate, emi: l.emiAmount, balance: l.outstanding })))}.
 
 Provide a 2-sentence refinancing & debt payoff recommendation (e.g. avalanche strategy or balance transfer).`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

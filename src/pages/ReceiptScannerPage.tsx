@@ -139,7 +139,7 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
     setIsScanning(true);
     setError(null);
     setSuccessMsg(null);
-    setScanStep('Uploading receipt to Gemini 2.5 Vision…');
+    setScanStep('Uploading receipt to Gemini Vision…');
 
     try {
       const mimeType = selectedFile?.type || 'image/jpeg';
@@ -251,7 +251,7 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
                 AI Receipt & Statement Import Intelligence v4.8.0
               </h1>
               <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                Gemini 2.5 Flash Vision
+                Gemini Vision
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">

@@ -33,6 +33,7 @@ import {
   deleteCategoryBudget,
   getBudgetInsights,
 } from "./services/budget.service.js";
+import { handleCfoMessage, confirmCfoDraft, cancelCfoDraft, clearCfoConversation } from "./services/aiCfoAgent.service.js";
 import {
   getDashboardStats,
   getMonthlyTrend,
@@ -956,6 +957,50 @@ router.get("/api/planner", async (req: any, res: any) => {
 });
 
 // AI CFO Endpoints
+router.post("/api/ai/cfo", async (req: any, res: any) => {
+  try {
+    const userId = req.user?.userId || req.user?.uid;
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (!message) return res.status(400).json({ error: "Message is required", code: "BAD_REQUEST" });
+    const result = await handleCfoMessage(userId, message);
+    if (process.env.VERCEL && result.draft) {
+      return res.json({
+        message: "AI CFO record creation is disabled in the serverless preview. You can still ask read-only financial questions.",
+        intent: result.intent,
+        code: "CFO_MUTATIONS_DISABLED",
+      });
+    }
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: "AI CFO is temporarily unavailable.", code: "CFO_UNAVAILABLE" });
+  }
+});
+
+router.post("/api/ai/cfo/drafts/:id/confirm", async (req: any, res: any) => {
+  if (process.env.VERCEL) {
+    return res.status(409).json({ error: "AI CFO record creation is disabled in the serverless preview. Use the regular expense or income form instead.", code: "CFO_MUTATIONS_DISABLED" });
+  }
+  try {
+    const userId = req.user?.userId || req.user?.uid;
+    const result = await confirmCfoDraft(userId, req.params.id);
+    res.json({ success: true, result });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || "Draft confirmation failed", code: "DRAFT_INVALID" });
+  }
+});
+
+router.post("/api/ai/cfo/drafts/:id/cancel", (req: any, res: any) => {
+  const userId = req.user?.userId || req.user?.uid;
+  cancelCfoDraft(userId, req.params.id);
+  res.json({ success: true });
+});
+
+router.post("/api/ai/cfo/conversation/reset", (req: any, res: any) => {
+  const userId = req.user?.userId || req.user?.uid;
+  clearCfoConversation(userId);
+  res.json({ success: true });
+});
+
 router.get("/api/cfo/health", async (req: any, res: any) => {
   try {
     const userId = req.user?.userId || req.user?.uid;

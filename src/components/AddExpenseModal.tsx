@@ -28,6 +28,7 @@ interface EditableReceiptItem {
   quantity: number;
   unit: string;
   price: number;
+  pricePerUnit?: number;
 }
 
 interface AddExpenseModalProps {
@@ -101,9 +102,23 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [scanCategory, setScanCategory] = useState('Groceries');
   const [scanAmount, setScanAmount] = useState<string>('');
   const [scanPaymentMethod, setScanPaymentMethod] = useState('UPI');
+  const [scanCurrency, setScanCurrency] = useState('');
   const [scanNotes, setScanNotes] = useState('');
   const [scanInvoiceNumber, setScanInvoiceNumber] = useState('');
   const [scanTaxAmount, setScanTaxAmount] = useState<number>(0);
+  const [scanSummary, setScanSummary] = useState({
+    subtotal: null as number | null,
+    discount: null as number | null,
+    taxableAmount: null as number | null,
+    cgst: null as number | null,
+    sgst: null as number | null,
+    igst: null as number | null,
+    totalTax: null as number | null,
+    additionalCharges: null as number | null,
+    roundingAdjustment: null as number | null,
+    grandTotal: null as number | null,
+    reconciliation: null as any,
+  });
   const [scanItems, setScanItems] = useState<EditableReceiptItem[]>([]);
   const [confidences, setConfidences] = useState<Record<string, 'High' | 'Medium' | 'Low'>>({
     merchant: 'High',
@@ -141,11 +156,11 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
   // Sync total price when scan line items change
   useEffect(() => {
-    if (isReviewReady && scanItems.length > 0) {
+    if (isReviewReady && scanItems.length > 0 && scanSummary.grandTotal === null) {
       const sum = scanItems.reduce((acc, item) => acc + (Number(item.price) || 0), 0);
       setScanAmount(String(sum));
     }
-  }, [scanItems, isReviewReady]);
+  }, [scanItems, isReviewReady, scanSummary.grandTotal]);
 
   // Duplicate Check calculation
   const duplicateMatch = useMemo(() => {
@@ -227,9 +242,11 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     setScanCategory('Groceries');
     setScanAmount('');
     setScanPaymentMethod('UPI');
+    setScanCurrency('');
     setScanNotes('');
     setScanInvoiceNumber('');
     setScanTaxAmount(0);
+    setScanSummary({ subtotal: null, discount: null, taxableAmount: null, cgst: null, sgst: null, igst: null, totalTax: null, additionalCharges: null, roundingAdjustment: null, grandTotal: null, reconciliation: null });
     setScanItems([]);
     setShowDuplicateModal(false);
   };
@@ -323,16 +340,33 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setScanStepIndex(3);
 
       const extractedMerchant = result.merchant || result.title || selectedFile.name.replace(/\.[^/.]+$/, '');
-      const extractedAmount = typeof result.amount === 'number' ? String(result.amount) : (result.total ? String(result.total) : '0');
-      const extractedDate = result.purchaseDate || result.date || new Date().toISOString().split('T')[0];
-      const extractedCategory = result.category || 'Groceries';
-      const extractedPaymentMethod = result.paymentMethod || 'UPI';
+      const extractedAmount = typeof result.amount === 'number' && Number.isFinite(result.amount)
+        ? String(result.amount)
+        : (typeof result.total === 'number' && Number.isFinite(result.total) ? String(result.total) : '');
+      const extractedDate = result.purchaseDate || result.date || '';
+      const extractedCategory = result.category || '';
+      const extractedPaymentMethod = result.paymentMethod || '';
+      const extractedCurrency = typeof result.currency === 'string' ? result.currency.trim().toUpperCase() : '';
 
       setScanMerchant(extractedMerchant);
       setScanAmount(extractedAmount);
       setScanDate(extractedDate);
       setScanCategory(extractedCategory);
       setScanPaymentMethod(extractedPaymentMethod);
+      setScanCurrency(extractedCurrency);
+      setScanSummary({
+        subtotal: result.subtotal ?? null,
+        discount: result.discount ?? null,
+        taxableAmount: result.taxableAmount ?? null,
+        cgst: result.cgst ?? null,
+        sgst: result.sgst ?? null,
+        igst: result.igst ?? null,
+        totalTax: result.totalTax ?? result.taxAmount ?? null,
+        additionalCharges: result.additionalCharges ?? null,
+        roundingAdjustment: result.roundingAdjustment ?? null,
+        grandTotal: result.grandTotal ?? result.amount ?? null,
+        reconciliation: result.reconciliation ?? null,
+      });
       if (result.invoiceNumber) setScanInvoiceNumber(result.invoiceNumber);
       if (typeof result.taxAmount === 'number') setScanTaxAmount(result.taxAmount);
       if (result.confidences) setConfidences(result.confidences);
@@ -344,13 +378,14 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       const parsedItems: EditableReceiptItem[] = (result.items || []).map((it: any, idx: number) => ({
         id: `extracted_${Date.now()}_${idx}`,
         name: it.name || 'Item',
-        category: it.category || extractedCategory,
+        category: it.category || extractedCategory || 'Other',
         quantity: typeof it.quantity === 'number' ? it.quantity : 1,
         unit: it.unit || 'unit',
         price: typeof it.price === 'number' ? it.price : 0,
+        pricePerUnit: typeof it.pricePerUnit === 'number' ? it.pricePerUnit : (typeof it.price === 'number' ? it.price : 0),
       }));
 
-      setScanItems(parsedItems.length > 0 ? parsedItems : [
+      setScanItems(parsedItems.length > 0 ? parsedItems : (extractedAmount ? [
         {
           id: `item_${Date.now()}`,
           name: extractedMerchant,
@@ -359,12 +394,22 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
           unit: 'unit',
           price: Number(extractedAmount) || 0,
         },
-      ]);
+      ] : []));
 
       setIsReviewReady(true);
     } catch (err: any) {
       console.error('Receipt AI scanning failure:', err);
-      setScanError(err.message || "Could not read receipt image with AI. Please retry or enter manually.");
+      const code = err?.code;
+      const messageByCode: Record<string, string> = {
+        INVALID_RECEIPT_IMAGE: 'The receipt image is invalid or unreadable.',
+        RECEIPT_AI_TIMEOUT: 'Receipt processing timed out. Please try again.',
+        RECEIPT_AI_RATE_LIMITED: 'Receipt scanning is temporarily rate-limited. Please wait and retry.',
+        RECEIPT_AI_MODEL_UNAVAILABLE: 'Receipt scanning is temporarily unavailable for this model.',
+        RECEIPT_AI_INVALID_RESPONSE: 'The receipt could not be read reliably. Please review it manually.',
+        RECEIPT_AI_UNAVAILABLE: 'Receipt AI is temporarily unavailable. You can retry or enter the expense manually.',
+        PAYLOAD_TOO_LARGE: 'This receipt image is too large. Choose an image smaller than 8 MB.',
+      };
+      setScanError(messageByCode[code] || (typeof err?.message === 'string' ? err.message : 'Could not read receipt image with AI. Please retry or enter manually.'));
     } finally {
       setIsScanning(false);
     }
@@ -423,6 +468,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       setFormError('Please enter a valid total amount.');
       return null;
     }
+    if (!scanDate) {
+      setFormError('Please confirm the purchase date.');
+      return null;
+    }
+    if (!scanCurrency) {
+      setFormError('Please confirm the receipt currency.');
+      return null;
+    }
+    if (!scanCategory) {
+      setFormError('Please select a receipt category.');
+      return null;
+    }
 
     const noteDetails = [
       scanNotes.trim(),
@@ -437,6 +494,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       totalPrice: parsedAmt,
       purchaseDate: scanDate,
       paymentMethod: scanPaymentMethod,
+      currency: scanCurrency || undefined,
       taxAmount: scanTaxAmount || undefined,
       invoiceNumber: scanInvoiceNumber || undefined,
       notes: noteDetails || undefined,
@@ -505,7 +563,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     if (level === 'High') {
       return (
         <span className="px-2 py-0.5 text-[9px] font-black rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-          High AI Confidence
+          Detected from receipt
         </span>
       );
     }
@@ -980,12 +1038,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                          Total Amount (₹) <span className="text-rose-500">*</span>
+                          Total Amount <span className="text-rose-500">*</span>
                         </label>
                         {renderConfidenceBadge('amount')}
                       </div>
                       <div className="relative flex items-center">
-                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</span>
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">{scanCurrency || '¤'}</span>
                         <input
                           type="number"
                           inputMode="decimal"
@@ -1012,58 +1070,53 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Category Selector Chips */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Category <span className="text-rose-500">*</span>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Receipt Currency <span className="text-rose-500">*</span>
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {allCategoryChips.map((catName) => {
-                        const isSelected = scanCategory === catName;
-                        return (
-                          <button
-                            type="button"
-                            key={catName}
-                            onClick={() => setScanCategory(catName)}
-                            className={`px-3 py-1.5 rounded-[12px] text-xs font-bold transition-all border cursor-pointer min-h-[36px] flex items-center gap-1 ${
-                              isSelected
-                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700'
-                            }`}
-                          >
-                            {isSelected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
-                            <span>{catName}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <select
+                      required
+                      value={scanCurrency}
+                      onChange={(e) => setScanCurrency(e.target.value)}
+                      className="w-full px-3 py-2.5 text-sm border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-[12px] font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    >
+                      <option value="">Select currency</option>
+                      <option value="INR">INR — Indian Rupee</option>
+                      <option value="USD">USD — US Dollar</option>
+                      <option value="EUR">EUR — Euro</option>
+                      <option value="GBP">GBP — Pound Sterling</option>
+                      <option value="AED">AED — UAE Dirham</option>
+                      <option value="OTHER">Other / verify manually</option>
+                    </select>
+                    {scanCurrency && scanCurrency !== 'INR' && (
+                      <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">Foreign-currency amount will not be silently converted to INR.</p>
+                    )}
                   </div>
 
-                  {/* Payment Method Selector Chips */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Payment Method
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Detected category <span className="text-rose-500">*</span>
+                      <select required value={scanCategory} onChange={(e) => setScanCategory(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-[12px] font-semibold">
+                        <option value="">Select category</option>
+                        {allCategoryChips.map((catName) => <option key={catName} value={catName}>{catName}</option>)}
+                      </select>
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PAYMENT_METHODS.map((pm) => {
-                        const isSelected = scanPaymentMethod === pm;
-                        return (
-                          <button
-                            type="button"
-                            key={pm}
-                            onClick={() => setScanPaymentMethod(pm)}
-                            className={`px-3 py-1.5 rounded-[12px] text-xs font-bold transition-all border cursor-pointer min-h-[36px] flex items-center gap-1 ${
-                              isSelected
-                                ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700'
-                            }`}
-                          >
-                            {isSelected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
-                            <span>{pm}</span>
-                          </button>
-                        );
-                      })}
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Detected payment method
+                      <select value={scanPaymentMethod} onChange={(e) => setScanPaymentMethod(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-[12px] font-semibold">
+                        <option value="">Needs review</option>
+                        {PAYMENT_METHODS.map((pm) => <option key={pm} value={pm}>{pm}</option>)}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3 space-y-2">
+                    <div className="flex items-center justify-between"><span className="text-xs font-black uppercase tracking-wide text-slate-500">Bill summary</span><span className="text-[10px] text-slate-500">Detected from receipt</span></div>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                      {([['Subtotal', scanSummary.subtotal], ['Discount', scanSummary.discount], ['Taxable amount', scanSummary.taxableAmount], ['CGST', scanSummary.cgst], ['SGST', scanSummary.sgst], ['IGST', scanSummary.igst], ['Total tax', scanSummary.totalTax], ['Additional charges', scanSummary.additionalCharges]] as const).filter(([, value]) => value !== null).map(([label, value]) => <div key={label} className="flex justify-between gap-2"><span className="text-slate-500">{label}</span><strong>{scanCurrency} {Number(value).toFixed(2)}</strong></div>)}
                     </div>
+                    {scanSummary.reconciliation?.status === 'MISMATCH' && <p className="text-[11px] text-amber-700 dark:text-amber-300">Review warning: printed total and calculated total differ by {scanCurrency} {Math.abs(scanSummary.reconciliation.difference || 0).toFixed(2)}.</p>}
+                    <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 pt-2"><span className="font-black">Grand total / payable</span><strong className="text-lg text-emerald-700 dark:text-emerald-300">{scanCurrency || '¤'} {Number(scanSummary.grandTotal ?? (scanAmount || 0)).toFixed(2)}</strong></div>
                   </div>
 
                   {/* Extracted Items Breakdown */}
@@ -1093,9 +1146,9 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                           <Plus className="w-3.5 h-3.5" /> Add Item
                         </button>
                       </div>
-                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                      <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
                         {scanItems.map((it) => (
-                          <div key={it.id} className="flex items-center gap-2 p-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                          <div key={it.id} className="grid grid-cols-[minmax(0,1fr)_3.5rem_5rem_5rem_1.5rem] items-center gap-2 p-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
                             <input
                               type="text"
                               value={it.name}
@@ -1106,20 +1159,23 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                               }
                               className="flex-1 bg-transparent font-bold text-slate-900 dark:text-white focus:outline-none"
                             />
-                            <div className="relative flex items-center w-24">
-                              <span className="text-slate-400 mr-0.5">₹</span>
+                            <input type="number" min="1" step="any" aria-label={`${it.name} quantity`} value={it.quantity || 1} onChange={(e) => setScanItems((prev) => prev.map((x) => x.id === it.id ? { ...x, quantity: Number(e.target.value) || 1 } : x))} className="w-full bg-transparent text-right font-semibold text-slate-900 dark:text-white focus:outline-none" />
+                            <div className="relative flex items-center">
+                              <span className="text-slate-400 mr-0.5">{scanCurrency || '¤'}</span>
                               <input
                                 type="number"
                                 inputMode="decimal"
-                                value={it.price || ''}
+                                aria-label={`${it.name} unit price`}
+                                value={it.pricePerUnit || it.price || ''}
                                 onChange={(e) =>
                                   setScanItems((prev) =>
-                                    prev.map((x) => (x.id === it.id ? { ...x, price: Number(e.target.value) || 0 } : x))
+                                    prev.map((x) => (x.id === it.id ? { ...x, pricePerUnit: Number(e.target.value) || 0, price: (Number(e.target.value) || 0) * (x.quantity || 1) } : x))
                                   )
                                 }
                                 className="w-full bg-transparent text-right font-black text-slate-900 dark:text-white focus:outline-none"
                               />
                             </div>
+                            <span className="text-right font-black">{scanCurrency || '¤'} {Number(it.price || 0).toFixed(2)}</span>
                             <button
                               type="button"
                               onClick={() => setScanItems((prev) => prev.filter((x) => x.id !== it.id))}
@@ -1173,7 +1229,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 <span>Saving Expense...</span>
               </>
             ) : (
-              <span>{editExpense ? 'Update Expense' : 'Save Expense'}</span>
+              <span>{editExpense ? 'Update Expense' : mode === 'scan' ? `Save Expense · ${scanCurrency || '¤'} ${Number(scanSummary.grandTotal ?? (scanAmount || 0)).toFixed(2)}` : 'Save Expense'}</span>
             )}
           </button>
         </div>

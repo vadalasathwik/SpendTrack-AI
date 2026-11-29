@@ -2118,6 +2118,7 @@ export function App() {
 
         {activeTab === 'planner' && (
           <MonthlyPlannerPage
+            ownerId={user?.id}
             incomes={incomes}
             emis={emis}
             investments={investments}
@@ -2241,6 +2242,10 @@ export function App() {
             expenses={expenses}
             recurringExpenses={recurringExpenses}
             categories={categories}
+            incomes={incomes}
+            investments={investments}
+            savings={savings}
+            emis={emis}
             dateRange={dateRange}
             initialQuestion={aiInitialQuestion}
             onRefreshData={() => {
@@ -2557,7 +2562,17 @@ export function App() {
       <PWAInstallPrompt />
 
       {/* Floating AI CFO Copilot */}
-      <FloatingAiCopilot activeTab={activeTab} />
+      <FloatingAiCopilot
+        activeTab={activeTab}
+        expenses={expenses}
+        recurringExpenses={recurringExpenses}
+        categories={categories}
+        incomes={incomes}
+        investments={investments}
+        savings={savings}
+        emis={emis}
+        onRefreshData={() => loadDataFromWorkspace(true)}
+      />
 
       {/* 6-Step Setup Wizard Modal */}
       <FinanceOnboardingWizard

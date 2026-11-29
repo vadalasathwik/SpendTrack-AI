@@ -1,7 +1,6 @@
-import { GoogleGenAI } from "@google/genai";
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || "";
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getMarketIntelligence() {
   const indices = [
@@ -63,8 +62,8 @@ export async function getMarketIntelligence() {
   if (ai) {
     try {
       const prompt = `Provide a concise 3-bullet market outlook for an Indian investor based on NIFTY 24890 (+0.59%), Gold ₹74250 (+0.57%), USD/INR 83.92. Return bullet points on Gold Trend, Equity Outlook, and ETF Opportunity.`;
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
 

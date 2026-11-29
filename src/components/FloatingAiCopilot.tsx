@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Sparkles, X, Send, Bot, DollarSign, Activity, FileText, ChevronUp, ChevronDown } from 'lucide-react';
 import { parseAndExecuteLocalAiIntent } from '../services/localAiParser.js';
+import { SpendTrackApi } from '../services/api.js';
+import { Expense, RecurringExpense, CategoryItem } from '../types.js';
 
 interface Message {
   id: string;
@@ -12,13 +14,28 @@ interface Message {
 interface FloatingAiCopilotProps {
   activeTab?: string;
   onRefreshData?: () => void;
+  expenses?: Expense[];
+  recurringExpenses?: RecurringExpense[];
+  categories?: CategoryItem[];
+  incomes?: any[];
+  investments?: any[];
+  savings?: any[];
+  emis?: any[];
 }
 
-export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab, onRefreshData }) => {
+const renderCopilotText = (text: string) => text.split('\n').map((line, index, lines) => (
+  <React.Fragment key={`${index}-${line}`}>
+    {line.replace(/\*\*/g, '').replace(/`/g, '')}
+    {index < lines.length - 1 && <br />}
+  </React.Fragment>
+));
+
+export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab, onRefreshData, expenses = [], recurringExpenses = [], categories = [], incomes = [], investments = [], savings = [], emis = [] }) => {
   if (activeTab === 'ai') return null;
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<{ id: string; type: string; payload: Record<string, unknown> } | null>(null);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'init-1',
@@ -44,11 +61,13 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
     setLoading(true);
 
     try {
-      const result = await parseAndExecuteLocalAiIntent(textToSend, {
-        expenses: [],
-        recurringExpenses: [],
-        onRefreshData,
-      });
+      let result: { message: string; draft?: { id: string; type: string; payload: Record<string, unknown> } };
+      try {
+        result = await SpendTrackApi.askCfo(textToSend);
+      } catch {
+        result = await parseAndExecuteLocalAiIntent(textToSend, { expenses, recurringExpenses, categories, incomes, investments, savings, emis, onRefreshData });
+      }
+      if (result.draft) setPendingDraft(result.draft);
 
       const aiMsg: Message = {
         id: `ai-${Date.now()}`,
@@ -72,6 +91,9 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
       setLoading(false);
     }
   };
+
+  const confirmDraft = async () => { if (!pendingDraft) return; await SpendTrackApi.confirmCfoDraft(pendingDraft.id); setPendingDraft(null); onRefreshData?.(); };
+  const cancelDraft = async () => { if (!pendingDraft) return; await SpendTrackApi.cancelCfoDraft(pendingDraft.id); setPendingDraft(null); };
 
   return (
     <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:bottom-24 right-3 sm:right-6 z-50">
@@ -158,11 +180,12 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
                       : 'bg-slate-800 text-slate-200 border border-slate-700/60 rounded-tl-none'
                   }`}
                 >
-                  {m.text}
+                  {renderCopilotText(m.text)}
                 </div>
                 <span className="text-[9px] text-slate-500 mt-1 px-1">{m.timestamp}</span>
               </div>
             ))}
+            {pendingDraft && <div className="rounded-xl border border-amber-500/40 bg-amber-950/40 p-3 text-xs space-y-2"><strong>Review before saving</strong><pre className="whitespace-pre-wrap text-[10px]">{JSON.stringify(pendingDraft.payload, null, 2)}</pre><div className="flex gap-2"><button type="button" onClick={confirmDraft} className="rounded-lg bg-emerald-600 px-2 py-1 font-bold">Confirm</button><button type="button" onClick={cancelDraft} className="rounded-lg bg-slate-700 px-2 py-1 font-bold">Cancel</button></div></div>}
 
             {loading && (
               <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-800 text-slate-400 text-xs w-fit">

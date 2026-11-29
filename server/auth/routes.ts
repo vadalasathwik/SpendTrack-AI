@@ -257,13 +257,22 @@ router.post("/google", authGoogleRateLimit, async (req, res) => {
 router.post("/test/session", async (req, res) => {
   try {
     assertE2ETestRuntime();
-    const label = req.body?.label === "b" ? "b" : "a";
+    const requestedLabel = typeof req.body?.label === "string" ? req.body.label.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 32) : "a";
+    const label = requestedLabel.startsWith("cfo-regression") ? requestedLabel : requestedLabel === "b" ? "b" : "a";
     const email = `e2e-user-${label}@test.invalid`;
     const user = await prisma.user.upsert({
       where: { email },
       update: { name: `E2E User ${label.toUpperCase()}` },
       create: { email, name: `E2E User ${label.toUpperCase()}`, googleId: `e2e-google-${label}`, provider: "test" },
     });
+    if (requestedLabel.startsWith("cfo-regression")) {
+      const now = new Date();
+      await prisma.monthlyBudget.upsert({
+        where: { month_year_userId: { month: now.getMonth() + 1, year: now.getFullYear(), userId: user.id } },
+        update: { budget: 50000 },
+        create: { month: now.getMonth() + 1, year: now.getFullYear(), budget: 50000, userId: user.id },
+      });
+    }
     await prisma.session.deleteMany({ where: { userId: user.id, device: "Playwright E2E" } });
     const refreshToken = crypto.randomBytes(40).toString("hex");
     await prisma.session.create({

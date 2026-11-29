@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import { Expense, RecurringExpense, CategoryItem, DateRange } from '../../src/types.js';
 import {
   calculateCategoryTotals,
@@ -8,26 +7,7 @@ import {
   formatCurrency,
 } from '../../src/utils/calculations.js';
 import { getPreviousPeriod } from '../../src/utils/dateRanges.js';
-
-let aiClient: GoogleGenAI | null = null;
-
-function getAiClient(): GoogleGenAI {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error('GEMINI_API_KEY environment variable is missing.');
-    }
-    aiClient = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return aiClient;
-}
+import { GEMINI_TEXT_MODEL, generateGeminiContent } from './geminiProvider.js';
 
 export interface ChatMessage {
   role: 'user' | 'model';
@@ -212,7 +192,6 @@ CRITICAL TRUTHFULNESS & ACCURACY DIRECTIVES:
    * Process a chat query with multi-turn history and full SpendTrack context
    */
   public async chat(params: AnalyzeSpendingParams): Promise<string> {
-    const ai = getAiClient();
     const dataContextJson = this.buildDataContext(params);
     const systemInstruction = this.getSystemInstruction();
 
@@ -254,61 +233,26 @@ CRITICAL TRUTHFULNESS & ACCURACY DIRECTIVES:
       parts: [{ text: params.message }],
     });
 
-    const modelsToTry = ['gemini-3.6-flash', 'gemini-3.6-flash-lite'];
-    const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-    let lastError: any = null;
-
-    for (const modelName of modelsToTry) {
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents,
-            config: {
-              systemInstruction,
-              temperature: 0.2, // Low temperature for high numerical precision
-            },
-          });
-
-          const responseText = response.text;
-          if (!responseText) {
-            throw new Error('No response text received from Gemini.');
-          }
-
-          return responseText;
-        } catch (error: any) {
-          lastError = error;
-          const status = error?.status || error?.statusCode;
-          const msg = String(error?.message || '');
-          const is503 = status === 503 || msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('high demand');
-          const is404 = status === 404 || msg.includes('404') || msg.includes('NOT_FOUND') || msg.includes('no longer available');
-
-          console.warn(`Gemini API model ${modelName} attempt ${attempt} warning:`, msg);
-
-          if (is503 && attempt === 1) {
-            console.log('TrackPay AI is temporarily busy due to high demand. Retrying automatically...');
-            await delay(800);
-            continue;
-          }
-
-          if (is404) {
-            console.warn('The configured Gemini model is unavailable. Falling back to the latest supported model.');
-            break;
-          }
-
-          break;
-        }
+    try {
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
+        contents,
+        config: { systemInstruction, temperature: 0.2 },
+      });
+      const responseText = response?.text;
+      if (!responseText) throw new Error('No response text received from Gemini.');
+      return responseText;
+    } catch (error: any) {
+      const kind = error?.kind;
+      if (kind === 'CONFIGURATION' || kind === 'AUTHENTICATION') {
+        throw new Error('TrackPay AI is not configured.');
       }
-    }
-
-    const lastMsg = String(lastError?.message || '');
-    const lastStatus = lastError?.status || lastError?.statusCode;
-
-    if (lastStatus === 503 || lastMsg.includes('503') || lastMsg.includes('UNAVAILABLE')) {
-      throw new Error('TrackPay AI is temporarily busy due to high demand. Retrying automatically...');
-    } else if (lastStatus === 404 || lastMsg.includes('404') || lastMsg.includes('NOT_FOUND')) {
-      throw new Error('The configured Gemini model is unavailable. Falling back to the latest supported model.');
-    } else {
+      if (kind === 'MODEL_UNAVAILABLE') {
+        throw new Error('The configured Gemini model is unavailable.');
+      }
+      if (kind === 'RATE_LIMITED' || kind === 'TRANSIENT' || kind === 'TIMEOUT') {
+        throw new Error('TrackPay AI is temporarily unavailable. Please try again shortly.');
+      }
       throw new Error('TrackPay AI service is temporarily unavailable.');
     }
   }

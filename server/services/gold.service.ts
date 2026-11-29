@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getGoldWorkspace(userId: string) {
   const holdings = await prisma.preciousMetalHolding.findMany({
@@ -33,8 +32,8 @@ export async function getGoldWorkspace(userId: string) {
   if (ai) {
     try {
       const prompt = `Provide a concise 2-sentence gold investment recommendation for a portfolio with ${totalGoldGrams}g Gold (Goal: 100g) at average rate ₹${avgGoldPricePerGram.toFixed(0)}/g and ${totalSilverGrams}g Silver.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

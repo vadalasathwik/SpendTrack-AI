@@ -563,7 +563,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
                   <div className="space-y-1">
                     <h4 className="text-xs font-black text-white">{SCAN_STEPS[scanStepIndex]}</h4>
-                    <p className="text-[10px] text-slate-400">Gemini 3.6 Vision OCR active</p>
+                    <p className="text-[10px] text-slate-400">Gemini Vision OCR active</p>
                   </div>
                 </div>
               )}

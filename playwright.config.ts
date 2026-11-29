@@ -21,7 +21,7 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: 'NODE_ENV=test E2E_TEST_MODE=true PORT=3100 APP_URL=http://127.0.0.1:3100 DATABASE_URL=postgresql://$USER@127.0.0.1:5432/spendtrack_test?schema=public JWT_SECRET=playwright-test-only-secret npm run dev',
+    command: 'NODE_ENV=test E2E_TEST_MODE=true PORT=3100 APP_URL=http://127.0.0.1:3100 DATABASE_URL=postgresql://$USER@127.0.0.1:5432/spendtrack_test?schema=public JWT_SECRET=playwright-test-only-secret GEMINI_API_KEY= npm run dev',
     url: `${baseURL}/api/health`,
     reuseExistingServer: false,
     timeout: 60_000,

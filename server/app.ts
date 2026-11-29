@@ -144,6 +144,16 @@ export function createExpressApp() {
         code = "INVALID_RECEIPT_IMAGE";
         status = 400;
         userMessage = "Invalid or unreadable receipt image.";
+      } else if (msg === "RECEIPT_AI_INVALID_RESPONSE") {
+        code = "RECEIPT_AI_INVALID_RESPONSE";
+        userMessage = "The receipt could not be read reliably. Please review it manually.";
+      } else if (err?.kind === "RATE_LIMITED") {
+        code = "RECEIPT_AI_RATE_LIMITED";
+        status = 429;
+        userMessage = "Receipt scanning is temporarily rate-limited. Please try again shortly.";
+      } else if (err?.kind === "MODEL_UNAVAILABLE") {
+        code = "RECEIPT_AI_MODEL_UNAVAILABLE";
+        userMessage = "Receipt scanning is temporarily unavailable for this model.";
       }
 
       return res.status(status).json({

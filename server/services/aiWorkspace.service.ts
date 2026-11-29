@@ -1,5 +1,5 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 import { getPortfolioSummary } from './portfolio.service.js';
 import { getGoldWorkspace } from './gold.service.js';
 import { getLoanIntelligence } from './loanIntelligence.service.js';
@@ -13,8 +13,7 @@ import { getHealthcareFinance } from './healthcare.service.js';
 import { getCreditWorkspace } from './credit.service.js';
 import { getLegacyWorkspace } from './legacy.service.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export type SpecialistPersona =
   | 'CFO'
@@ -126,8 +125,8 @@ ${JSON.stringify(contextData, null, 2)}
 
 Provide a direct, highly structured, practical response in 3-4 bullet points using precise Indian Rupee (₹) metrics.`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: fullPrompt,
       });
 

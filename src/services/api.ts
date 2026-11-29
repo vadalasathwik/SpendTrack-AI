@@ -74,10 +74,22 @@ async function apiFetch<T>(
     }
 
     const errorBody = await res.json().catch(() => ({}));
+    const structuredError = errorBody?.error;
+    const message = typeof structuredError === "string"
+      ? structuredError
+      : structuredError && typeof structuredError.message === "string"
+      ? structuredError.message
+      : typeof errorBody?.message === "string"
+      ? errorBody.message
+      : `Request failed (${res.status})`;
 
-    throw new Error(
-      errorBody.error || `Request failed (${res.status})`
-    );
+    const error = new Error(message);
+    if (typeof errorBody?.code === "string") {
+      (error as Error & { code?: string }).code = errorBody.code;
+    } else if (structuredError && typeof structuredError.code === "string") {
+      (error as Error & { code?: string }).code = structuredError.code;
+    }
+    throw error;
   }
 
   return res.json();
@@ -759,6 +771,25 @@ export const SpendTrackApi = {
   },
 
   // AI CFO & Financial Intelligence API
+  async askCfo(message: string) {
+    return apiFetch<{ message: string; intent: any; tool?: string; draft?: { id: string; type: string; payload: Record<string, unknown> } }>("/api/ai/cfo", {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  async confirmCfoDraft(id: string) {
+    return apiFetch<{ success: boolean }>(`/api/ai/cfo/drafts/${encodeURIComponent(id)}/confirm`, { method: "POST" });
+  },
+
+  async cancelCfoDraft(id: string) {
+    return apiFetch<{ success: boolean }>(`/api/ai/cfo/drafts/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  },
+
+  async resetCfoConversation() {
+    return apiFetch<{ success: boolean }>("/api/ai/cfo/conversation/reset", { method: "POST" });
+  },
+
   async getCfoHealth() {
     return apiFetch<any>("/api/cfo/health");
   },

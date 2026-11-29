@@ -7,6 +7,10 @@ export interface LocalAiContext {
   recurringExpenses: RecurringExpense[];
   categories?: CategoryItem[];
   incomes?: any[];
+  investments?: any[];
+  savings?: any[];
+  emis?: any[];
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   onRefreshData?: () => void;
 }
 
@@ -25,21 +29,39 @@ export async function parseAndExecuteLocalAiIntent(
   context: LocalAiContext
 ): Promise<LocalAiResponse> {
   const text = userQuery.trim();
-  const lower = text.toLowerCase();
+  const previousUserQuery = [...(context.history || [])].reverse().find((message) => message.role === 'user')?.content?.toLowerCase() || '';
+  const normalizedQuery = /^(today|today\?|yesterday|this week|only\s+\w[\w &-]*)$/i.test(text)
+    ? previousUserQuery.includes('spend') || previousUserQuery.includes('expense')
+      ? /^only\s+/i.test(text) ? `${previousUserQuery} on ${text.replace(/^only\s+/i, '')}` : `${previousUserQuery} ${text}`
+      : text
+    : text;
+  const lower = normalizedQuery.toLowerCase();
 
-  const currentMonth = new Date().getMonth();
-  const currentYear = new Date().getFullYear();
+  if (/^(today|today\?)$/i.test(text) && !previousUserQuery) {
+    return { message: 'Could you clarify what you want to know about today’s finances—spending, income, bills, or savings?', actionExecuted: false };
+  }
+
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const todayKey = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const monthName = new Date().toLocaleString('default', { month: 'long', year: 'numeric' });
 
   // Filter current month expenses
   const monthExpenses = context.expenses.filter((e) => {
     if (!e.purchaseDate) return false;
-    const d = new Date(e.purchaseDate);
-    return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+    const dateKey = String(e.purchaseDate).slice(0, 10);
+    return dateKey.startsWith(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`);
   });
 
   const activeExpenses = monthExpenses.length > 0 ? monthExpenses : context.expenses;
   const currentMonthSpent = activeExpenses.reduce((sum, e) => sum + e.totalPrice, 0);
+  const monthlyIncome = (context.incomes || []).reduce((sum, income) => {
+    const amount = Number(income?.amount ?? income?.netAmount ?? income?.value ?? 0);
+    return sum + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+  const availableSavings = Math.max(0, monthlyIncome - currentMonthSpent);
+  const categoryBudget = (categoryName: string) => (context.categories || []).find((category) => category.name.toLowerCase() === categoryName.toLowerCase())?.allocatedBudget || null;
 
   // Calculate actual total category budgets
   const categoryBudgetsTotal = (context.categories || []).reduce((sum, c) => sum + (c.allocatedBudget || 0), 0);
@@ -182,6 +204,91 @@ export async function parseAndExecuteLocalAiIntent(
   // PROMPT 1: How much did I spend this month?
   // -------------------------------------------------------------------
   if (
+    lower.includes('show my spending') ||
+    lower.includes('show my spendings') ||
+    lower.includes('show my expenses') ||
+    lower.includes('what did i spend today') ||
+    lower.includes('how much did i spend today') ||
+    lower.includes('today spending')
+  ) {
+    const todayExpenses = activeExpenses.filter((expense) => expense.purchaseDate === todayKey);
+    const list = lower.includes('today') ? todayExpenses : activeExpenses;
+    const total = list.reduce((sum, expense) => sum + (Number(expense.totalPrice) || 0), 0);
+    if (list.length === 0) {
+      return {
+        message: lower.includes('today')
+          ? `📊 **Today's Spending**\n\nNo expenses are recorded for today.`
+          : `📊 **Spending**\n\nNo expense transactions are recorded for this period.`,
+        actionExecuted: true,
+      };
+    }
+    return {
+      message: lower.includes('today')
+        ? `📊 **Today's Spending**\n\nYou spent **${formatCurrency(total)}** across ${list.length} transaction${list.length === 1 ? '' : 's'}.`
+        : `📊 **Recorded Spending**\n\nYou spent **${formatCurrency(total)}** across ${list.length} transaction${list.length === 1 ? '' : 's'} this month.`,
+      actionExecuted: true,
+    };
+  }
+
+  // Category-specific spending must run before the general monthly summary.
+  const categoryMatch = lower.match(/(?:spend|spent|expenses?|spending)\s+(?:on|in|for)\s+([a-z][a-z &-]{1,30})/i);
+  if (categoryMatch) {
+    const requestedCategory = categoryMatch[1].replace(/[?.!,]+$/, '').trim();
+    const matching = activeExpenses.filter((expense) => expense.category.toLowerCase() === requestedCategory.toLowerCase());
+    const total = matching.reduce((sum, expense) => sum + (Number(expense.totalPrice) || 0), 0);
+    return {
+      message: `🏷️ **${requestedCategory} spending**\n\nYou spent **${formatCurrency(total)}** across ${matching.length} recorded transaction${matching.length === 1 ? '' : 's'} this month.${categoryBudget(requestedCategory) !== null ? `\nConfigured category budget: **${formatCurrency(categoryBudget(requestedCategory) || 0)}**.` : ''}`,
+      actionExecuted: true,
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // PROMPT 1b: Savings capacity and income questions.
+  // -------------------------------------------------------------------
+  if (
+    lower.includes('how much can i save') ||
+    lower.includes('how much money is left') ||
+    lower.includes('available to save') ||
+    lower.includes('am i overspending')
+  ) {
+    const incomeText = monthlyIncome > 0 ? formatCurrency(monthlyIncome) : 'not recorded';
+    const spendingText = formatCurrency(currentMonthSpent);
+    const savingsText = monthlyIncome > 0 ? formatCurrency(availableSavings) : 'unavailable';
+    const overspending = monthlyIncome > 0 && currentMonthSpent > monthlyIncome;
+    return {
+      message: `💰 **Savings Capacity**\n\n` +
+          `• **Recorded income**: ${incomeText}\n` +
+          `• **Recorded spending**: ${spendingText}\n` +
+          `• **Available before other commitments**: **${savingsText}**\n\n` +
+          (overspending ? '⚠️ Recorded spending is above recorded income for this period.' : 'This is a cash-flow estimate from recorded income and expenses; it is not a bank balance.'),
+      actionExecuted: true,
+    };
+  }
+
+  if (lower.includes('show my investments') || lower.includes('investment summary') || lower.includes('how much do i have invested')) {
+    const records = context.investments || [];
+    const total = records.reduce((sum, item) => sum + Number(item.currentValue ?? item.amount ?? item.monthlyContribution ?? 0), 0);
+    return { message: `📈 **Recorded Investments**\n\n${records.length ? `You have ${records.length} recorded investment${records.length === 1 ? '' : 's'} with a tracked value/contribution of **${formatCurrency(total)}**.` : 'No investment records are available.'}`, actionExecuted: true };
+  }
+
+  if (lower.includes('show my savings') || lower.includes('savings records') || lower.includes('savings balance')) {
+    const records = context.savings || [];
+    const balance = records.reduce((sum, item) => sum + Number(item.currentAmount ?? 0), 0);
+    const contributions = records.reduce((sum, item) => sum + Number(item.monthlyContribution ?? 0), 0);
+    return { message: `🏦 **Recorded Savings**\n\n${records.length ? `Current recorded balance: **${formatCurrency(balance)}** across ${records.length} plan${records.length === 1 ? '' : 's'}. Monthly contributions: **${formatCurrency(contributions)}**.` : 'No savings records are available.'}`, actionExecuted: true };
+  }
+
+  if (lower.includes('monthly income') || lower.includes('show my income') || lower.includes('income summary')) {
+    return { message: `💰 **Recorded Income**\n\nYour recorded income is **${monthlyIncome ? formatCurrency(monthlyIncome) : 'unavailable'}** from ${(context.incomes || []).length} record${(context.incomes || []).length === 1 ? '' : 's'}.`, actionExecuted: true };
+  }
+
+  if (lower.includes('am i overspending') || lower.includes('overspending')) {
+    const overIncome = monthlyIncome > 0 && currentMonthSpent > monthlyIncome;
+    const budgetOverruns = (context.categories || []).filter((category) => category.allocatedBudget > 0 && (activeExpenses.filter((expense) => expense.category === category.name).reduce((sum, expense) => sum + expense.totalPrice, 0) > category.allocatedBudget));
+    return { message: `⚖️ **Overspending assessment**\n\nRecorded spending: **${formatCurrency(currentMonthSpent)}**. Recorded income: **${monthlyIncome ? formatCurrency(monthlyIncome) : 'not available'}**.\n\n${overIncome ? 'Spending is above recorded income.' : 'Spending is not above recorded income.'}${budgetOverruns.length ? ` ${budgetOverruns.length} configured categor${budgetOverruns.length === 1 ? 'y is' : 'ies are'} over budget.` : ' No configured category budget is currently exceeded.'}`, actionExecuted: true };
+  }
+
+  if (
     lower.includes('how much did i spend this month') ||
     lower.includes('how much spent') ||
     lower.includes('this month spending') ||
@@ -278,6 +385,12 @@ export async function parseAndExecuteLocalAiIntent(
     };
   }
 
+  if (lower.includes('next emi') || lower.includes('upcoming emi') || lower.includes('next loan payment')) {
+    const emiRecords = (context.emis && context.emis.length > 0 ? context.emis : context.recurringExpenses).filter((record: any) => /emi|loan|installment/i.test(`${record.name || record.title || ''} ${record.category || ''}`));
+    const next = emiRecords.sort((a: any, b: any) => Number(a.dueDay || 31) - Number(b.dueDay || 31))[0];
+    return { message: next ? `🏦 **Next EMI**\n\n**${next.name || next.title || 'EMI'}** — ${formatCurrency(Number(next.amount) || 0)}${next.dueDate ? ` due ${next.dueDate}` : next.dueDay ? ` due on day ${next.dueDay} of the month` : ' (due date not recorded)'}.` : '🏦 **Next EMI**\n\nNo EMI record with a due date is available.', actionExecuted: true };
+  }
+
   // -------------------------------------------------------------------
   // PROMPT 4: What bills are coming next?
   // -------------------------------------------------------------------
@@ -291,17 +404,14 @@ export async function parseAndExecuteLocalAiIntent(
     lower.includes('upcoming emi')
   ) {
     if (context.recurringExpenses.length > 0) {
-      const getDueVal = (r: any) => {
-        const val = r.dueDay || r.dueDate;
-        return typeof val === 'number' ? val : (parseInt(String(val), 10) || 31);
-      };
+      const getDueVal = (r: any) => r.dueDate ? new Date(r.dueDate).getTime() : Number(r.dueDay || 31);
       const sortedBills = [...context.recurringExpenses].sort((a, b) => getDueVal(a) - getDueVal(b));
       const totalOutflow = sortedBills.reduce((sum, r) => sum + r.amount, 0);
 
       const billListStr = sortedBills
         .map((r) => {
           const title = r.name || r.title || 'Recurring Bill';
-          const dueText = r.dueDay ? `Day ${r.dueDay} of month` : (r.dueDate ? `Due ${r.dueDate}` : 'Monthly');
+          const dueText = r.dueDate ? `Due ${r.dueDate}` : r.dueDay ? `Day ${r.dueDay} of month` : 'Due date not recorded';
           const catName = typeof r.category === 'object' ? (r.category as any)?.name : (r.category || 'Bills');
           return `• **${title}**: ${formatCurrency(r.amount)} (${dueText}) [${catName}]`;
         })
@@ -374,25 +484,22 @@ export async function parseAndExecuteLocalAiIntent(
       };
     }
 
-    const remainingAfter = remainingBudget - amount;
+    const cashflowAfter = availableSavings - amount;
+    const budgetAfter = remainingBudget - amount;
 
-    if (amount <= remainingBudget) {
+    if (cashflowAfter >= 0) {
       return {
-        message: `✅ **Affordability Verdict: YES**\n\n` +
-          `You can afford this expense of **${formatCurrency(amount)}**!\n\n` +
-          `• **Current Remaining Budget**: ${formatCurrency(remainingBudget)}\n` +
-          `• **Remaining After Purchase**: **${formatCurrency(remainingAfter)}**\n\n` +
-          `🟢 This purchase stays within your allocated budget for ${monthName}.`,
+        message: `🟡 **Affordability Verdict: QUALIFIED YES**\n\n` +
+          `Recorded income minus recorded spending leaves **${formatCurrency(availableSavings)}** before other commitments. After this purchase: **${formatCurrency(cashflowAfter)}**.\n\n` +
+          `Budget remaining would be ${formatCurrency(budgetAfter)}, but bank balances and unrecorded obligations are not available.`,
         actionExecuted: true,
       };
     } else {
-      const deficit = amount - remainingBudget;
+      const deficit = amount - availableSavings;
       return {
-        message: `⚠️ **Affordability Verdict: CAUTION**\n\n` +
-          `An expense of **${formatCurrency(amount)}** exceeds your remaining budget of **${formatCurrency(remainingBudget)}** by **${formatCurrency(deficit)}**.\n\n` +
-          `• **Current Remaining Budget**: ${formatCurrency(remainingBudget)}\n` +
-          `• **Budget Deficit if Purchased**: -${formatCurrency(deficit)}\n\n` +
-          `🔴 Purchasing this will overspend your budget for ${monthName}. Consider postponing or adjusting other categories.`,
+        message: `⚠️ **Affordability Verdict: CASH-FLOW SHORTFALL**\n\n` +
+          `Recorded cash flow before this purchase is **${formatCurrency(availableSavings)}**. The purchase would create a shortfall of **${formatCurrency(deficit)}** before additional commitments.\n\n` +
+          `Configured budget remaining is ${formatCurrency(remainingBudget)}, but budget headroom is not the same as available cash.`,
         actionExecuted: true,
       };
     }
