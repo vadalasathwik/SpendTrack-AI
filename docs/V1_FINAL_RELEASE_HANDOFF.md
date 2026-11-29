@@ -12,7 +12,7 @@ Branch: `feature/sprint-1-security-baseline`
 | Offline storage | PASS |
 | Mobile layout | PASS |
 | Financial isolation | PASS |
-| Local Git checkpoint | PENDING until this report is reviewed and committed |
+| Local Git checkpoint | CREATED — `91f1655` |
 | Safe to push feature branch | CONDITIONAL |
 | Ready for isolated mobile preview | NO — preview infrastructure and OAuth isolation must be confirmed |
 | Ready for production | NO |
@@ -70,7 +70,7 @@ No secret values were printed or added. `.env*`, local databases, runtime worksp
 
 ## Checkpoint and next commands
 
-The exact checkpoint hash is recorded by the local commit created after this report’s review. Before pushing, verify the hash and staged contents:
+The local checkpoint is `91f1655` (`feat: finalize financial calculators and simplify Plan for V1 release`). Before pushing, verify the hash and staged contents:
 
 ```bash
 git status --short --branch
