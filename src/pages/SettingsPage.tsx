@@ -30,6 +30,9 @@ import {
   exportExpensesCSV,
   importBackupJSON,
 } from '../utils/mobileStorage.js';
+import { hasSecureStorageSetup, isStorageUnlocked, setupSecureStorage, unlockSecureStorage, lockSecureStorage } from '../services/secureStorageKeyManager.js';
+import { exportLocalBackup, previewLocalBackup, restoreLocalBackup, setBackupPassphrase } from '../services/localBackupService.js';
+import { isLocalFirstMode } from '../services/api.js';
 
 interface SettingsPageProps {
   categories: CategoryItem[];
@@ -76,6 +79,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   // Active Device Sessions State
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
+  const [secureReady, setSecureReady] = useState(false);
+  const [secureUnlocked, setSecureUnlocked] = useState(false);
+  const [storageMessage, setStorageMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeTab === 'security') {
@@ -86,6 +92,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         .finally(() => setLoadingSessions(false));
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'security') return;
+    hasSecureStorageSetup().then(setSecureReady).catch(() => setSecureReady(false));
+    setSecureUnlocked(isStorageUnlocked());
+    navigator.storage?.persist?.().catch(() => undefined);
+  }, [activeTab]);
+
+  const askPassphrase = () => window.prompt('Enter your device storage passphrase (10+ characters).') || '';
+  const setupOrUnlock = async () => {
+    const pass = askPassphrase(); if (!pass) return;
+    try { if (secureReady) await unlockSecureStorage(pass); else { const confirm = window.prompt('Confirm the new storage passphrase.'); if (confirm !== pass) throw new Error('Passphrases do not match.'); await setupSecureStorage(pass); setSecureReady(true); } setSecureUnlocked(true); setStorageMessage('Device storage is unlocked.'); } catch (error: any) { setStorageMessage(error.message || 'Unable to unlock device storage.'); }
+  };
+  const exportSecureBackup = async () => { const pass=askPassphrase(); if(!pass)return; try { setBackupPassphrase(pass); const blob=await exportLocalBackup(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`spendtrack-backup-${new Date().toISOString().slice(0,10)}.stbackup`; a.click(); URL.revokeObjectURL(url); setStorageMessage('Encrypted backup exported.'); } catch(error:any){setStorageMessage(error.message||'Backup export failed.');} finally {setBackupPassphrase(null);} };
+  const restoreSecureBackup = async (file: File) => { const pass=askPassphrase(); if(!pass)return; try { const preview=await previewLocalBackup(file,pass); if(!window.confirm(`Restore ${Object.values(preview.counts).reduce((a,b)=>a+Number(b),0)} records? Existing records will not be overwritten.`))return; const result=await restoreLocalBackup(file,pass); setStorageMessage(`Restore complete: ${result.imported} imported, ${result.skipped} skipped.`); } catch(error:any){setStorageMessage(error.message||'Backup restore failed.');} };
 
   const handleRevokeSession = async (sessionId: string) => {
     const success = await revokeSession(sessionId);
@@ -431,6 +452,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     })}
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-3 pt-4 border-t border-white/10">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Device-local financial storage</h4>
+                    <p className="text-[11px] text-slate-400 mt-1">Records stay on this device. A passphrase protects the local encryption key; forgetting it can make records unrecoverable.</p>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-1 rounded-full border ${secureUnlocked ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' : 'text-amber-300 border-amber-500/30 bg-amber-500/10'}`}>{secureUnlocked ? 'Unlocked' : secureReady ? 'Locked' : 'Not configured'}</span>
+                </div>
+                {storageMessage && <div className="p-3 rounded-xl bg-slate-900/60 border border-white/10 text-xs text-slate-300">{storageMessage}</div>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button type="button" onClick={setupOrUnlock} className="p-3 rounded-xl bg-slate-900/80 border border-emerald-500/20 text-left text-xs font-bold text-emerald-300">{secureReady ? 'Unlock device storage' : 'Set up device storage'}</button>
+                  <button type="button" onClick={() => { lockSecureStorage(); setSecureUnlocked(false); setStorageMessage('Device storage locked.'); }} className="p-3 rounded-xl bg-slate-900/80 border border-rose-500/20 text-left text-xs font-bold text-rose-300">Lock storage</button>
+                  {isLocalFirstMode() ? <div className="sm:col-span-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">Encrypted backup export and restore are disabled in this preview until receipt attachments and Vault records are packaged with verified integrity.</div> : <><button type="button" onClick={exportSecureBackup} className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/20 text-left text-xs font-bold text-cyan-300">Export encrypted backup</button><label className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/20 text-left text-xs font-bold text-cyan-300 cursor-pointer">Restore encrypted backup<input type="file" accept=".stbackup,application/octet-stream" className="hidden" onChange={e => { const file=e.target.files?.[0]; if(file) void restoreSecureBackup(file); e.currentTarget.value=''; }} /></label></>}
+                </div>
               </div>
 
               {/* Mobile Device Storage Export & Import Section */}

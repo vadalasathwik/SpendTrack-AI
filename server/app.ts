@@ -18,7 +18,7 @@ import {
   sendApiError,
 } from "./middleware/apiError.js";
 import { aiChatRateLimit, receiptScanRateLimit } from "./middleware/rateLimit.js";
-import { validateEnvironment } from "./config/env.js";
+import { isLocalFirstRuntime, validateEnvironment } from "./config/env.js";
 
 dotenv.config();
 
@@ -74,8 +74,11 @@ export function createExpressApp() {
     return express.json({ limit })(req, res, next);
   });
 
-  // Production Health check with Prisma ping
+  // Health check is database-independent in explicit local-first mode.
   app.get("/api/health", async (_, res) => {
+    if (isLocalFirstRuntime()) {
+      return res.json({ status: "healthy", database: "local", version: "7.2.0", uptime: process.uptime() });
+    }
     let dbStatus = "connected";
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -109,7 +112,7 @@ export function createExpressApp() {
   app.get("/api/workspace/status", (req, res) => {
     res.json({
       success: true,
-      database: "postgresql",
+      database: isLocalFirstRuntime() ? "local" : "postgresql",
     });
   });
 

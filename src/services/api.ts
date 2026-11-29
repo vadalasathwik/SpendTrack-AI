@@ -7,7 +7,39 @@ import {
   AppNotification,
   AIChatRecord,
 } from "../types";
-import { getStoredJWT, refreshAccessToken, clearAuthSession } from "./authService";
+import { getStoredJWT, refreshAccessToken, clearAuthSession, getStoredUserProfile } from "./authService";
+import { createLocalFinancialRepository } from './localFinancialRepository.js';
+import type { LocalEntityName } from './localFinancialRepository.js';
+
+/** Local-first is an explicit deployment/runtime mode; the PostgreSQL path remains the default. */
+export const isLocalFirstMode = (): boolean =>
+  typeof window !== 'undefined' &&
+  (window.localStorage.getItem('spendtrack_local_first_mode') === 'true' || import.meta.env.VITE_LOCAL_FIRST_MODE === 'true');
+
+function localRepository() {
+  const profile = getStoredUserProfile();
+  const ownerKey = profile?.googleId || profile?.id;
+  if (!ownerKey) throw new Error('Local financial storage requires a verified authenticated owner.');
+  return createLocalFinancialRepository(ownerKey);
+}
+
+async function localList(entity: LocalEntityName): Promise<any[]> {
+  return localRepository().list(entity, { sortBy: 'createdAt', direction: 'desc' });
+}
+
+async function localCashflow() {
+  const repo = localRepository();
+  const [expenses, incomes, emis, investments, savings] = await Promise.all([
+    repo.list('expenses'), repo.list('incomes'), repo.list('loans'), repo.list('investments'), repo.list('savings'),
+  ]);
+  const income = incomes.reduce((sum, item: any) => sum + Number(item.amount || 0), 0);
+  const expensesTotal = expenses.reduce((sum, item: any) => sum + Number(item.totalPrice || 0), 0);
+  const emi = emis.reduce((sum, item: any) => sum + Number(item.amount || 0), 0);
+  const investmentTotal = investments.reduce((sum, item: any) => sum + Number(item.amount || 0), 0);
+  const savingsTotal = savings.reduce((sum, item: any) => sum + Number(item.monthlyContribution || 0), 0);
+  const freeCash = income - expensesTotal - emi - investmentTotal - savingsTotal;
+  return { income, expenses: expensesTotal, emi, investments: investmentTotal, savings: savingsTotal, freeCash, savingRate: income ? ((income - expensesTotal) / income) * 100 : 0, emiRatio: income ? (emi / income) * 100 : 0 };
+}
 
 /* -------------------------------------------------------
    Universal authenticated fetch
@@ -171,12 +203,14 @@ export const SpendTrackApi = {
 
   // Expenses (Prisma API)
   async getExpenses(): Promise<Expense[]> {
+    if (isLocalFirstMode()) return localList('expenses');
     return apiFetch<Expense[]>("/api/expenses");
   },
 
   async createExpense(
     expense: Omit<Expense, "id" | "createdAt" | "updatedAt">
   ): Promise<Expense> {
+    if (isLocalFirstMode()) return localRepository().create('expenses', expense as any) as Promise<Expense>;
     return apiFetch<Expense>("/api/expenses", {
       method: "POST",
       body: JSON.stringify(expense),
@@ -187,6 +221,7 @@ export const SpendTrackApi = {
     id: string,
     expense: Partial<Expense>
   ): Promise<Expense> {
+    if (isLocalFirstMode()) return localRepository().update('expenses', id, expense) as Promise<Expense>;
     return apiFetch<Expense>(`/api/expenses/${id}`, {
       method: "PUT",
       body: JSON.stringify(expense),
@@ -194,6 +229,7 @@ export const SpendTrackApi = {
   },
 
   async deleteExpense(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('expenses', id) };
     return apiFetch<{ success: boolean }>(`/api/expenses/${id}`, {
       method: "DELETE",
     });
@@ -201,10 +237,12 @@ export const SpendTrackApi = {
 
   // Categories (Prisma API)
   async getCategories(): Promise<CategoryItem[]> {
+    if (isLocalFirstMode()) return localList('categories');
     return apiFetch<CategoryItem[]>("/api/categories");
   },
 
   async createCategory(category: { name: string; color?: string; icon?: string }): Promise<CategoryItem> {
+    if (isLocalFirstMode()) return localRepository().create('categories', { ...category, color: category.color || '#10b981' } as any) as Promise<CategoryItem>;
     return apiFetch<CategoryItem>("/api/categories", {
       method: "POST",
       body: JSON.stringify(category),
@@ -215,6 +253,7 @@ export const SpendTrackApi = {
     id: string,
     category: { name?: string; color?: string; icon?: string }
   ): Promise<CategoryItem> {
+    if (isLocalFirstMode()) return localRepository().update('categories', id, category) as Promise<CategoryItem>;
     return apiFetch<CategoryItem>(`/api/categories/${id}`, {
       method: "PUT",
       body: JSON.stringify(category),
@@ -222,12 +261,18 @@ export const SpendTrackApi = {
   },
 
   async deleteCategory(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('categories', id) };
     return apiFetch<{ success: boolean }>(`/api/categories/${id}`, {
       method: "DELETE",
     });
   },
 
   async saveCategories(categories: CategoryItem[]) {
+    if (isLocalFirstMode()) {
+      const repo = localRepository();
+      await repo.atomic(categories.map((category) => ({ entity: 'categories' as const, action: 'create' as const, id: category.id || `category_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, value: category as any })));
+      return repo.list('categories');
+    }
     return apiFetch<CategoryItem[]>("/api/categories", {
       method: "POST",
       body: JSON.stringify(categories),
@@ -236,10 +281,12 @@ export const SpendTrackApi = {
 
   // Recurring Expenses (Prisma Backend)
   async getRecurringExpenses(): Promise<any[]> {
+    if (isLocalFirstMode()) return localList('recurringBills');
     return apiFetch<any[]>("/api/recurring");
   },
 
   async createRecurringExpense(item: any): Promise<any> {
+    if (isLocalFirstMode()) return localRepository().create('recurringBills', item);
     return apiFetch<any>("/api/recurring", {
       method: "POST",
       body: JSON.stringify(item),
@@ -247,6 +294,7 @@ export const SpendTrackApi = {
   },
 
   async updateRecurringExpense(id: string, item: any): Promise<any> {
+    if (isLocalFirstMode()) return localRepository().update('recurringBills', id, item);
     return apiFetch<any>(`/api/recurring/${id}`, {
       method: "PUT",
       body: JSON.stringify(item),
@@ -254,6 +302,7 @@ export const SpendTrackApi = {
   },
 
   async patchRecurringExpense(id: string, patch: any): Promise<any> {
+    if (isLocalFirstMode()) return localRepository().update('recurringBills', id, patch);
     return apiFetch<any>(`/api/recurring/${id}`, {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -261,18 +310,21 @@ export const SpendTrackApi = {
   },
 
   async skipOnceRecurringExpense(id: string): Promise<any> {
+    if (isLocalFirstMode()) return localRepository().update('recurringBills', id, { lastRecordedDate: new Date().toISOString().slice(0, 10) });
     return apiFetch<any>(`/api/recurring/${id}/skip`, {
       method: "POST",
     });
   },
 
   async deleteRecurringExpense(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('recurringBills', id) };
     return apiFetch<{ success: boolean }>(`/api/recurring/${id}`, {
       method: "DELETE",
     });
   },
 
   async processDueRecurringExpenses() {
+    if (isLocalFirstMode()) return { success: true, processedCount: 0, createdExpenses: [], updatedBills: await localList('recurringBills') };
     return apiFetch<{
       success: boolean;
       processedCount: number;
@@ -334,15 +386,18 @@ export const SpendTrackApi = {
   },
 
   async getReceipts(search?: string) {
+    if (isLocalFirstMode()) throw new Error('Receipt vault browsing is disabled in local-first preview until encrypted attachment catalog integration is complete.');
     const query = search ? `?search=${encodeURIComponent(search)}` : "";
     return apiFetch<any[]>(`/api/receipts${query}`);
   },
 
   async getReceiptById(id: string) {
+    if (isLocalFirstMode()) throw new Error('Receipt vault browsing is disabled in local-first preview.');
     return apiFetch<any>(`/api/receipts/${id}`);
   },
 
   async saveReceiptVault(receiptData: any) {
+    if (isLocalFirstMode()) throw new Error('Server receipt vault persistence is disabled in local-first preview.');
     return apiFetch<any>("/api/receipts/save", {
       method: "POST",
       body: JSON.stringify(receiptData),
@@ -350,10 +405,12 @@ export const SpendTrackApi = {
   },
 
   async getMerchantIntelligence(merchantName: string) {
+    if (isLocalFirstMode()) throw new Error('Merchant intelligence is disabled in local-first preview.');
     return apiFetch<any>(`/api/receipts/merchant/${encodeURIComponent(merchantName)}`);
   },
 
   async deleteReceipt(id: string) {
+    if (isLocalFirstMode()) throw new Error('Server receipt vault deletion is disabled in local-first preview.');
     return apiFetch<{ success: boolean }>(`/api/receipts/${id}`, {
       method: "DELETE",
     });
@@ -361,6 +418,10 @@ export const SpendTrackApi = {
 
   // Budget Management (Prisma API)
   async getCategoryBudgets(month?: number, year?: number) {
+    if (isLocalFirstMode()) {
+      const budgets = await localList('budgets');
+      return budgets.filter((item) => (month === undefined || item.month === month) && (year === undefined || item.year === year));
+    }
     const params = new URLSearchParams();
     if (month !== undefined) params.append("month", String(month));
     if (year !== undefined) params.append("year", String(year));
@@ -369,6 +430,11 @@ export const SpendTrackApi = {
   },
 
   async getBudgetInsights(month?: number, year?: number) {
+    if (isLocalFirstMode()) {
+      const [budgets, expenses] = await Promise.all([this.getCategoryBudgets(month, year), localList('expenses')]);
+      const spentByCategory = expenses.reduce((result: Record<string, number>, item) => { result[item.category] = (result[item.category] || 0) + Number(item.totalPrice || 0); return result; }, {});
+      return { budgets, spentByCategory };
+    }
     const params = new URLSearchParams();
     if (month !== undefined) params.append("month", String(month));
     if (year !== undefined) params.append("year", String(year));
@@ -377,6 +443,7 @@ export const SpendTrackApi = {
   },
 
   async saveCategoryBudget(data: { category: string; monthlyLimit: number; month?: number; year?: number }) {
+    if (isLocalFirstMode()) return localRepository().create('budgets', data as any);
     return apiFetch<any>("/api/budgets", {
       method: "POST",
       body: JSON.stringify(data),
@@ -384,6 +451,7 @@ export const SpendTrackApi = {
   },
 
   async updateCategoryBudget(id: string, data: { monthlyLimit?: number; category?: string }) {
+    if (isLocalFirstMode()) return localRepository().update('budgets', id, data);
     return apiFetch<any>(`/api/budgets/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -391,12 +459,19 @@ export const SpendTrackApi = {
   },
 
   async deleteCategoryBudget(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('budgets', id) };
     return apiFetch<{ success: boolean }>(`/api/budgets/${id}`, {
       method: "DELETE",
     });
   },
 
   async getBudgetSummary(month?: number, year?: number) {
+    if (isLocalFirstMode()) {
+      const [budgets, expenses] = await Promise.all([this.getCategoryBudgets(month, year), localList('expenses')]);
+      const budget = budgets.reduce((sum, item) => sum + Number(item.monthlyLimit || item.amount || 0), 0);
+      const spent = expenses.reduce((sum, item) => sum + Number(item.totalPrice || 0), 0);
+      return { budget, spent, remaining: budget - spent, percentage: budget ? (spent / budget) * 100 : 0 };
+    }
     const params = new URLSearchParams();
     if (month !== undefined) params.append("month", String(month));
     if (year !== undefined) params.append("year", String(year));
@@ -410,6 +485,10 @@ export const SpendTrackApi = {
   },
 
   async getCurrentBudget(month?: number, year?: number) {
+    if (isLocalFirstMode()) {
+      const budgets = await this.getCategoryBudgets(month, year);
+      return { month: month ?? new Date().getMonth() + 1, year: year ?? new Date().getFullYear(), budget: budgets.reduce((sum, item) => sum + Number(item.monthlyLimit || item.amount || 0), 0) };
+    }
     const params = new URLSearchParams();
     if (month !== undefined) params.append("month", String(month));
     if (year !== undefined) params.append("year", String(year));
@@ -422,6 +501,7 @@ export const SpendTrackApi = {
   },
 
   async setBudget(amount: number, month?: number, year?: number) {
+    if (isLocalFirstMode()) return localRepository().create('budgets', { category: 'Overall', monthlyLimit: amount, month, year } as any);
     return apiFetch<any>("/api/budget", {
       method: "POST",
       body: JSON.stringify({ amount, month, year }),
@@ -443,10 +523,14 @@ export const SpendTrackApi = {
 
   // User Settings
   async getSettings(): Promise<Record<string, string>> {
+    if (isLocalFirstMode()) {
+      try { return JSON.parse(window.localStorage.getItem('spendtrack_local_settings') || '{}'); } catch { return {}; }
+    }
     return apiFetch<Record<string, string>>("/api/settings");
   },
 
   async saveSettings(settings: Record<string, string>): Promise<Record<string, string>> {
+    if (isLocalFirstMode()) { window.localStorage.setItem('spendtrack_local_settings', JSON.stringify(settings)); return settings; }
     return apiFetch<Record<string, string>>("/api/settings", {
       method: "POST",
       body: JSON.stringify(settings),
@@ -584,10 +668,12 @@ export const SpendTrackApi = {
 
   // Income API
   async getIncomes() {
+    if (isLocalFirstMode()) return localList('incomes');
     return apiFetch<any[]>("/api/income");
   },
 
   async createIncome(data: { title: string; amount: number }) {
+    if (isLocalFirstMode()) return localRepository().create('incomes', data as any);
     return apiFetch<any>("/api/income", {
       method: "POST",
       body: JSON.stringify(data),
@@ -595,6 +681,7 @@ export const SpendTrackApi = {
   },
 
   async updateIncome(id: string, data: { title?: string; amount?: number }) {
+    if (isLocalFirstMode()) return localRepository().update('incomes', id, data);
     return apiFetch<any>(`/api/income/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -602,6 +689,7 @@ export const SpendTrackApi = {
   },
 
   async deleteIncome(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('incomes', id) };
     return apiFetch<{ success: boolean }>(`/api/income/${id}`, {
       method: "DELETE",
     });
@@ -609,10 +697,12 @@ export const SpendTrackApi = {
 
   // Reminders API
   async getReminders() {
+    if (isLocalFirstMode()) return localList('reminders');
     return apiFetch<any[]>("/api/reminders");
   },
 
   async createReminder(data: { title: string; description?: string; dueDate: string; priority?: string }) {
+    if (isLocalFirstMode()) return localRepository().create('reminders', { ...data, priority: (data.priority || 'MEDIUM') as any, completed: false } as any);
     return apiFetch<any>("/api/reminders", {
       method: "POST",
       body: JSON.stringify(data),
@@ -620,6 +710,7 @@ export const SpendTrackApi = {
   },
 
   async updateReminder(id: string, data: any) {
+    if (isLocalFirstMode()) return localRepository().update('reminders', id, data);
     return apiFetch<any>(`/api/reminders/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -627,6 +718,7 @@ export const SpendTrackApi = {
   },
 
   async deleteReminder(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('reminders', id) };
     return apiFetch<{ success: boolean }>(`/api/reminders/${id}`, {
       method: "DELETE",
     });
@@ -634,10 +726,12 @@ export const SpendTrackApi = {
 
   // Investments API
   async getInvestments() {
+    if (isLocalFirstMode()) return localList('investments');
     return apiFetch<any[]>("/api/investments");
   },
 
   async createInvestment(data: { title: string; provider: string; amount: number; type: string; frequency?: string; nextDate?: string; isActive?: boolean }) {
+    if (isLocalFirstMode()) return localRepository().create('investments', { ...data, nextDate: data.nextDate || new Date().toISOString(), isActive: data.isActive !== false } as any);
     return apiFetch<any>("/api/investments", {
       method: "POST",
       body: JSON.stringify(data),
@@ -645,6 +739,7 @@ export const SpendTrackApi = {
   },
 
   async updateInvestment(id: string, data: any) {
+    if (isLocalFirstMode()) return localRepository().update('investments', id, data);
     return apiFetch<any>(`/api/investments/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -652,6 +747,7 @@ export const SpendTrackApi = {
   },
 
   async deleteInvestment(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('investments', id) };
     return apiFetch<{ success: boolean }>(`/api/investments/${id}`, {
       method: "DELETE",
     });
@@ -659,10 +755,12 @@ export const SpendTrackApi = {
 
   // Savings API
   async getSavings() {
+    if (isLocalFirstMode()) return localList('savings');
     return apiFetch<any[]>("/api/savings");
   },
 
   async createSaving(data: { title: string; type: string; targetAmount: number; currentAmount: number; monthlyContribution: number; interestRate?: number; maturityDate?: string }) {
+    if (isLocalFirstMode()) return localRepository().create('savings', data as any);
     return apiFetch<any>("/api/savings", {
       method: "POST",
       body: JSON.stringify(data),
@@ -670,6 +768,7 @@ export const SpendTrackApi = {
   },
 
   async updateSaving(id: string, data: any) {
+    if (isLocalFirstMode()) return localRepository().update('savings', id, data);
     return apiFetch<any>(`/api/savings/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -677,6 +776,7 @@ export const SpendTrackApi = {
   },
 
   async deleteSaving(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('savings', id) };
     return apiFetch<{ success: boolean }>(`/api/savings/${id}`, {
       method: "DELETE",
     });
@@ -684,10 +784,12 @@ export const SpendTrackApi = {
 
   // EMI API
   async getEmis() {
+    if (isLocalFirstMode()) return localList('loans');
     return apiFetch<any[]>("/api/emis");
   },
 
   async createEmi(data: { title: string; bank: string; amount: number; dueDay: number; interestRate?: number; outstanding?: number; reminder?: boolean }) {
+    if (isLocalFirstMode()) return localRepository().create('loans', data as any);
     return apiFetch<any>("/api/emis", {
       method: "POST",
       body: JSON.stringify(data),
@@ -695,6 +797,7 @@ export const SpendTrackApi = {
   },
 
   async updateEmi(id: string, data: any) {
+    if (isLocalFirstMode()) return localRepository().update('loans', id, data);
     return apiFetch<any>(`/api/emis/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -702,6 +805,7 @@ export const SpendTrackApi = {
   },
 
   async deleteEmi(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('loans', id) };
     return apiFetch<{ success: boolean }>(`/api/emis/${id}`, {
       method: "DELETE",
     });
@@ -709,10 +813,12 @@ export const SpendTrackApi = {
 
   // Notes API
   async getNotes() {
+    if (isLocalFirstMode()) return localList('notebook');
     return apiFetch<any[]>("/api/notes");
   },
 
   async saveNote(content: string, title?: string, tags?: string, pinned?: boolean) {
+    if (isLocalFirstMode()) return localRepository().create('notebook', { content, title, tags, pinned } as any);
     return apiFetch<any>("/api/notes", {
       method: "POST",
       body: JSON.stringify({ content, title, tags, pinned }),
@@ -720,6 +826,7 @@ export const SpendTrackApi = {
   },
 
   async createNote(data: { title?: string; content: string; tags?: string; pinned?: boolean }) {
+    if (isLocalFirstMode()) return localRepository().create('notebook', data as any);
     return apiFetch<any>("/api/notes", {
       method: "POST",
       body: JSON.stringify(data),
@@ -727,6 +834,7 @@ export const SpendTrackApi = {
   },
 
   async updateNote(id: string, data: { title?: string; content?: string; tags?: string; pinned?: boolean }) {
+    if (isLocalFirstMode()) return localRepository().update('notebook', id, data);
     return apiFetch<any>(`/api/notes/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -734,6 +842,7 @@ export const SpendTrackApi = {
   },
 
   async deleteNote(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('notebook', id) };
     return apiFetch<{ success: boolean }>(`/api/notes/${id}`, {
       method: "DELETE",
     });
@@ -741,6 +850,10 @@ export const SpendTrackApi = {
 
   // Planner API
   async getPlannerSummary() {
+    if (isLocalFirstMode()) {
+      const [cashflow, emis, investments, savings] = await Promise.all([localCashflow(), localList('loans'), localList('investments'), localList('savings')]);
+      return { income: cashflow.income, emi: emis.reduce((sum, item) => sum + Number(item.amount || 0), 0), investments: investments.reduce((sum, item) => sum + Number(item.amount || 0), 0), savings: savings.reduce((sum, item) => sum + Number(item.monthlyContribution || 0), 0), living: cashflow.expenses, buffer: cashflow.freeCash };
+    }
     return apiFetch<{
       income: number;
       emi: number;
@@ -753,11 +866,16 @@ export const SpendTrackApi = {
 
   // Smart Reminders API
   async getUpcomingReminders() {
+    if (isLocalFirstMode()) {
+      const [bills, reminders] = await Promise.all([localList('recurringBills'), localList('reminders')]);
+      return [...bills.filter((bill) => bill.isActive !== false).map((bill) => ({ id: bill.id, title: bill.title || bill.name || 'Recurring bill', type: 'RECURRING', amount: bill.amount, dueDate: bill.dueDate || bill.nextRun || new Date().toISOString(), daysLeft: 0 })), ...reminders.filter((reminder) => !reminder.completed).map((reminder) => ({ id: reminder.id, title: reminder.title, type: 'REMINDER', dueDate: reminder.dueDate, daysLeft: 0 }))];
+    }
     return apiFetch<any[]>("/api/reminders/upcoming");
   },
 
   // Cashflow Current API
   async getCashFlowCurrent() {
+    if (isLocalFirstMode()) return localCashflow();
     return apiFetch<{
       income: number;
       expenses: number;
@@ -837,10 +955,12 @@ export const SpendTrackApi = {
 
   // Goals API
   async getGoals() {
+    if (isLocalFirstMode()) return localList('goals');
     return apiFetch<any[]>("/api/goals");
   },
 
   async createGoal(data: { title: string; targetAmount: number; currentAmount?: number; targetDate: string; monthlyContribution?: number; category?: string }) {
+    if (isLocalFirstMode()) return localRepository().create('goals', { ...data, currentAmount: data.currentAmount || 0, monthlyContribution: data.monthlyContribution || 0 } as any);
     return apiFetch<any>("/api/goals", {
       method: "POST",
       body: JSON.stringify(data),
@@ -848,6 +968,7 @@ export const SpendTrackApi = {
   },
 
   async updateGoal(id: string, data: any) {
+    if (isLocalFirstMode()) return localRepository().update('goals', id, data);
     return apiFetch<any>(`/api/goals/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -855,6 +976,7 @@ export const SpendTrackApi = {
   },
 
   async deleteGoal(id: string) {
+    if (isLocalFirstMode()) return { success: await localRepository().delete('goals', id) };
     return apiFetch<{ success: boolean }>(`/api/goals/${id}`, {
       method: "DELETE",
     });
@@ -983,6 +1105,7 @@ export const SpendTrackApi = {
   },
 
   async getInsuranceVault() {
+    if (isLocalFirstMode()) throw new Error('Insurance Vault is disabled in local-first preview.');
     return apiFetch<any>("/api/workspace/insurance");
   },
 
@@ -1289,10 +1412,12 @@ export const SpendTrackApi = {
   },
 
   async exportBackup() {
+    if (isLocalFirstMode()) throw new Error('Backup export is disabled in local-first preview until attachment integrity packaging is complete.');
     return apiFetch<any>("/api/backup/export");
   },
 
   async importBackup(data: any) {
+    if (isLocalFirstMode()) throw new Error('Backup restore is disabled in local-first preview until attachment integrity packaging is complete.');
     return apiFetch<any>("/api/backup/restore", {
       method: "POST",
       body: JSON.stringify(data),

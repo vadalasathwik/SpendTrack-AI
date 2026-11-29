@@ -19,7 +19,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { Expense, CategoryItem } from '../types.js';
-import { SpendTrackApi } from '../services/api.js';
+import { SpendTrackApi, isLocalFirstMode } from '../services/api.js';
 
 interface EditableReceiptItem {
   id: string;
@@ -530,7 +530,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       // Save to receipt vault in background if scanned
       if (mode === 'scan') {
         try {
-          await SpendTrackApi.saveReceiptVault({
+          if (isLocalFirstMode()) {
+            // Reviewed receipt metadata is saved by onSave through the local
+            // financial repository; attachment persistence is a Phase 3 API.
+          } else await SpendTrackApi.saveReceiptVault({
             merchant: payload.merchant,
             invoiceNumber: scanInvoiceNumber,
             purchaseDate: payload.purchaseDate,

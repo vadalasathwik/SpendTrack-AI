@@ -35,7 +35,7 @@ import {
 } from './data/defaults.js';
 import { getDateRangeFromPreset } from './utils/dateRanges.js';
 import { calculateMonthlyItemIntelligence, sanitizeErrorMessage, findMatchingRecurringBill } from './utils/calculations.js';
-import { SpendTrackApi } from './services/api.js';
+import { SpendTrackApi, isLocalFirstMode } from './services/api.js';
 import {
   signInWithGoogle,
   signOutApp,
@@ -79,6 +79,8 @@ import { ConflictResolutionModal } from './components/ConflictResolutionModal.js
 import { offlineSyncManager } from './services/offlineSyncManager.js';
 import { getCachedItems, saveAllCachedItems, OfflineMutation } from './services/offlineStore.js';
 import { setQRVaultUser } from './services/qrVaultStore.js';
+import { lockSecureStorage } from './services/secureStorageKeyManager.js';
+import { clearLocalCfoDrafts } from './services/localCfoDrafts.js';
 import { getStoredThemeMode, applyThemeMode } from './utils/theme.js';
 import { OfflineBanner, SyncSuccessToast } from './components/ui/ErrorUI.js';
 import { OfflineFallbackPage } from './pages/OfflineFallbackPage.js';
@@ -236,6 +238,13 @@ const getModuleTitle = (tab: string): string => {
   }
 };
 
+const LocalFirstUnavailable: React.FC<{ title: string }> = ({ title }) => (
+  <div className="max-w-xl mx-auto mt-10 p-6 rounded-3xl border border-amber-500/30 bg-amber-500/10 text-amber-100">
+    <h2 className="text-lg font-black">{title} is temporarily unavailable</h2>
+    <p className="mt-2 text-sm text-amber-200/80">This sensitive workflow is disabled in local-first preview until it is migrated to passphrase-protected device storage. Existing legacy records were preserved and not deleted.</p>
+  </div>
+);
+
 const getInitialDateRange = (): DateRange => {
   try {
     const stored = localStorage.getItem(DATE_RANGE_STORAGE_KEY);
@@ -329,6 +338,11 @@ export function App() {
       if (hash) {
         const targetTab = normalizeRoute(hash);
         setActiveTab(targetTab);
+      } else {
+        // A back navigation from a workspace hash lands on the canonical app
+        // entry. Treat that entry as Home instead of leaving the prior tab or
+        // the OAuth/login document visible.
+        setActiveTab('dashboard');
       }
     };
 
@@ -561,6 +575,8 @@ export function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       clearAuthSession();
+      lockSecureStorage();
+      clearLocalCfoDrafts();
       setUser(null);
       setSyncStatus({ state: 'idle' });
     };
@@ -580,6 +596,8 @@ export function App() {
     setIsConsumeModalOpen(false);
 
     setUser(null);
+    lockSecureStorage();
+    clearLocalCfoDrafts();
     setExpenses([]);
     setRecurringExpenses([]);
     setMonthlyItems([]);
@@ -587,6 +605,10 @@ export function App() {
     setPersistedNotifications([]);
     setSyncStatus({ state: 'idle' });
     setActiveTab('dashboard');
+
+    // Replace the protected document entry so Back cannot reopen financial
+    // screens after an explicit logout.
+    try { window.history.replaceState(null, '', '/'); } catch {}
 
     await signOutApp();
   };
@@ -601,7 +623,8 @@ export function App() {
         const oauthUser = await handleOAuthHashCallback();
         if (oauthUser && isMounted) {
           setUser(oauthUser);
-          setActiveTab('dashboard');
+          handleSelectTab('dashboard', false);
+          try { window.history.replaceState(null, '', '/#home'); } catch {}
           setAuthLoading(false);
           return;
         }
@@ -610,6 +633,7 @@ export function App() {
         const token = await refreshAccessToken();
         if (token && isMounted) {
           setUser(getStoredUserProfile());
+          if (window.location.pathname === '/login') handleSelectTab('dashboard', false);
         } else if (isMounted) {
           setUser(null);
         }
@@ -679,7 +703,8 @@ export function App() {
     setSyncStatus({ state: 'syncing' });
 
     try {
-      const status = await SpendTrackApi.checkWorkspaceStatus();
+      const localFirst = isLocalFirstMode();
+      const status = localFirst ? { success: true, database: 'local' } : await SpendTrackApi.checkWorkspaceStatus();
       setWorkspaceStatus(status);
 
       const [
@@ -736,11 +761,15 @@ export function App() {
       setCashFlow(loadedCashFlow || { income: 0, expenses: 0, emi: 0, investments: 0, savings: 0, freeCash: 0, savingRate: 0, emiRatio: 0 });
       setUpcomingTimeline(loadedUpcoming || []);
 
-      // Cache to IndexedDB for offline access
-      saveAllCachedItems('expenses', loadedExpenses || []).catch(() => {});
-      saveAllCachedItems('incomes', loadedIncomes || []).catch(() => {});
-      saveAllCachedItems('notes', loadedNotes || []).catch(() => {});
-      saveAllCachedItems('planner', loadedReminders || []).catch(() => {});
+      // Local-first mode already reads the authoritative repository. The legacy
+      // cache is intentionally not populated from local records to avoid a
+      // second financial authority.
+      if (!localFirst) {
+        saveAllCachedItems('expenses', loadedExpenses || []).catch(() => {});
+        saveAllCachedItems('incomes', loadedIncomes || []).catch(() => {});
+        saveAllCachedItems('notes', loadedNotes || []).catch(() => {});
+        saveAllCachedItems('planner', loadedReminders || []).catch(() => {});
+      }
 
 
       const parsedSettings: UserSettings = {
@@ -757,17 +786,20 @@ export function App() {
         setIsOnboardingOpen(true);
       }
 
-      // Trigger auto expense generation for due recurring bills on workspace load
-      try {
-        const autoResult = await SpendTrackApi.generateDueRecurringExpenses();
-        if (autoResult && autoResult.createdExpenses && autoResult.createdExpenses.length > 0) {
-          setExpenses((prev) => [...autoResult.createdExpenses, ...prev]);
-          if (autoResult.updatedBills) {
-            setRecurringExpenses(autoResult.updatedBills);
+      // Server-side recurring generation is disabled in local-first mode;
+      // scheduled bills never become paid expenses automatically here.
+      if (!localFirst) {
+        try {
+          const autoResult = await SpendTrackApi.generateDueRecurringExpenses();
+          if (autoResult && autoResult.createdExpenses && autoResult.createdExpenses.length > 0) {
+            setExpenses((prev) => [...autoResult.createdExpenses, ...prev]);
+            if (autoResult.updatedBills) {
+              setRecurringExpenses(autoResult.updatedBills);
+            }
           }
+        } catch (autoErr) {
+          console.warn('Auto recurring generation notice:', autoErr);
         }
-      } catch (autoErr) {
-        console.warn('Auto recurring generation notice:', autoErr);
       }
 
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
@@ -1958,7 +1990,7 @@ export function App() {
         )}
 
         {activeTab === 'wallet' && (
-          <WalletPage />
+          isLocalFirstMode() ? <LocalFirstUnavailable title="Financial Vault" /> : <WalletPage />
         )}
 
         {activeTab === 'receipts' && !selectedReceiptId && (
@@ -2289,11 +2321,11 @@ export function App() {
         )}
 
         {activeTab === 'insurance' && (
-          <InsuranceVaultPage />
+          isLocalFirstMode() ? <LocalFirstUnavailable title="Insurance Vault" /> : <InsuranceVaultPage />
         )}
 
         {activeTab === 'documents' && (
-          <DocumentVaultPage />
+          isLocalFirstMode() ? <LocalFirstUnavailable title="Document Vault" /> : <DocumentVaultPage />
         )}
 
         {activeTab === 'salary' && (
@@ -2309,7 +2341,7 @@ export function App() {
         )}
 
         {activeTab === 'qr-vault' && (
-          <QRVaultPage />
+          isLocalFirstMode() ? <LocalFirstUnavailable title="QR Vault" /> : <QRVaultPage />
         )}
 
         {activeTab === 'receipt-scanner' && (

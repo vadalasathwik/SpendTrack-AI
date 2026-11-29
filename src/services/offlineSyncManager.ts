@@ -14,7 +14,7 @@ import {
   OfflineMutation,
   setOfflineStoreUser,
 } from './offlineStore.js';
-import { SpendTrackApi } from './api.js';
+import { SpendTrackApi, isLocalFirstMode } from './api.js';
 
 export type SyncState = 'synced' | 'syncing' | 'offline' | 'conflict';
 
@@ -138,6 +138,15 @@ class OfflineSyncManagerClass {
     targetId: string,
     onlineApiCall: () => Promise<T>
   ): Promise<{ result: T; isOffline: boolean }> {
+    // In local-first mode the repository call is already authoritative. Never
+    // mirror it into the legacy cache or enqueue it for PostgreSQL replay.
+    if (isLocalFirstMode()) {
+      const result = await onlineApiCall();
+      this.lastSyncedAt = new Date();
+      this.notifyListeners();
+      return { result, isOffline: true };
+    }
+
     if (this.onlineStatus) {
       try {
         const result = await onlineApiCall();

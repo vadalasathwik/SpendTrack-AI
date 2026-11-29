@@ -1,7 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
 import { OAuth2Client } from "google-auth-library";
-import { signJWT } from "./jwt.js";
+import { signJWT, verifyJWT } from "./jwt.js";
 import { ApiErrorCodes, sendApiError } from "../middleware/apiError.js";
 import { authGoogleRateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../db/prisma.js";
@@ -15,12 +15,15 @@ import {
   getUserActiveSessions,
   hashToken,
   getAppUrl,
+  exchangeGoogleCallbackStateless,
 } from "../services/auth.service.js";
-import { isSecureCookieEnvironment } from "../config/env.js";
+import { isLocalFirstRuntime, isSecureCookieEnvironment } from "../config/env.js";
 
 const router = Router();
 const OAUTH_STATE_COOKIE = "spendtrack_oauth_state";
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const LOCAL_SESSION_COOKIE = "spendtrack_local_session";
+const LOCAL_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 const cookieOptions = () => ({ httpOnly: true, secure: isSecureCookieEnvironment(), sameSite: "lax" as const, path: "/" });
 const getCookie = (req: any, name: string): string | null => {
@@ -59,6 +62,17 @@ const parseRefreshToken = (req: any): string | null => {
   return req.body?.refreshToken || null;
 };
 
+const localUserFromProfile = (profile: { id: string; email: string; name: string; picture?: string; googleId: string; provider: string }) => ({
+  id: profile.id, email: profile.email, name: profile.name, picture: profile.picture || "", googleId: profile.googleId, provider: profile.provider,
+});
+
+const issueLocalSession = (res: any, user: any) => {
+  const accessToken = signJWT({ user, iss: "spendtrack", aud: "spendtrack-client" }, 15 * 60);
+  const sessionToken = signJWT({ user, session: true, iss: "spendtrack", aud: "spendtrack-client" }, LOCAL_SESSION_TTL_SECONDS);
+  res.cookie(LOCAL_SESSION_COOKIE, sessionToken, { ...cookieOptions(), maxAge: LOCAL_SESSION_TTL_SECONDS * 1000 });
+  return accessToken;
+};
+
 // 1. GET /api/auth/google - OAuth Redirect
 router.get("/google", (req, res) => {
   try {
@@ -90,6 +104,14 @@ router.get("/google/callback", async (req, res) => {
       userAgent: req.headers["user-agent"],
       ip: req.ip || req.socket?.remoteAddress,
     };
+
+    if (isLocalFirstRuntime()) {
+      const profile = await exchangeGoogleCallbackStateless(code, stored.codeVerifier);
+      const user = localUserFromProfile(profile);
+      const accessToken = issueLocalSession(res, user);
+      const appUrl = getAppUrl();
+      return res.redirect(`${appUrl}/#access_token=${accessToken}`);
+    }
 
     const { accessToken, refreshToken } = await handleGoogleCallback(code, stored.codeVerifier, reqInfo);
     const appUrl = getAppUrl();
@@ -165,6 +187,19 @@ router.post("/google", authGoogleRateLimit, async (req, res) => {
     const email = payload.email || "";
     const name = payload.name || email.split("@")[0];
     const pictureUrl = payload.picture || "";
+
+    if (isLocalFirstRuntime()) {
+      const user = localUserFromProfile({
+        id: `google_${String(googleId).replace(/[^a-zA-Z0-9_-]/g, "_")}`,
+        googleId,
+        email,
+        name,
+        picture: pictureUrl,
+        provider: "google",
+      });
+      const accessToken = issueLocalSession(res, user);
+      return res.json({ token: accessToken, accessToken, user, isNewUser: false });
+    }
 
     let dbUser = await prisma.user.findFirst({
       where: { OR: [{ googleId }, { email }] },
@@ -294,6 +329,14 @@ router.post("/test/session", async (req, res) => {
 // 4. POST /api/auth/refresh - Silent Access Token Refresh via HTTP-Only Cookie
 router.post("/refresh", async (req, res) => {
   try {
+    if (isLocalFirstRuntime()) {
+      const sessionToken = getCookie(req, LOCAL_SESSION_COOKIE);
+      if (!sessionToken) return sendApiError(res, req, 401, ApiErrorCodes.UNAUTHORIZED, "Missing local session cookie");
+      const decoded = verifyJWT(sessionToken);
+      if (!(decoded as any).session || !decoded.user?.id) throw new Error("Invalid local session");
+      const accessToken = issueLocalSession(res, decoded.user);
+      return res.json({ accessToken, token: accessToken, user: decoded.user });
+    }
     const refreshToken = parseRefreshToken(req);
     if (!refreshToken) {
       return sendApiError(res, req, 401, ApiErrorCodes.UNAUTHORIZED, "Missing refresh token cookie");
@@ -324,6 +367,10 @@ router.post("/refresh", async (req, res) => {
 // 5. POST /api/auth/logout - Single Device Logout
 router.post("/logout", async (req, res) => {
   try {
+    if (isLocalFirstRuntime()) {
+      res.clearCookie(LOCAL_SESSION_COOKIE, cookieOptions());
+      return res.json({ success: true, message: "Logged out successfully" });
+    }
     const refreshToken = parseRefreshToken(req);
     if (refreshToken) {
       await revokeSession(refreshToken);
@@ -339,6 +386,10 @@ router.post("/logout", async (req, res) => {
 // 6. POST /api/auth/logout-all - Logout All Devices
 router.post("/logout-all", async (req: any, res: any) => {
   try {
+    if (isLocalFirstRuntime()) {
+      res.clearCookie(LOCAL_SESSION_COOKIE, cookieOptions());
+      return res.json({ success: true, message: "Local session cleared; other devices are not server-tracked" });
+    }
     const userId = req.user?.userId || req.user?.id || req.user?.uid;
     if (!userId) {
       return sendApiError(res, req, 401, ApiErrorCodes.UNAUTHORIZED, "Unauthorized");
@@ -354,6 +405,7 @@ router.post("/logout-all", async (req: any, res: any) => {
 // 7. GET /api/auth/me - Current User Profile
 router.get("/me", async (req: any, res: any) => {
   try {
+    if (isLocalFirstRuntime()) return res.json({ user: req.user });
     const userId = req.user?.userId || req.user?.id || req.user?.uid;
     if (!userId) {
       return sendApiError(res, req, 401, ApiErrorCodes.UNAUTHORIZED, "Unauthorized");
@@ -385,6 +437,7 @@ router.get("/me", async (req: any, res: any) => {
 // 8. GET /api/auth/sessions - Active User Sessions
 router.get("/sessions", async (req: any, res: any) => {
   try {
+    if (isLocalFirstRuntime()) return res.json({ sessions: [], mode: "stateless-local" });
     const userId = req.user?.userId || req.user?.id || req.user?.uid;
     if (!userId) {
       return sendApiError(res, req, 401, ApiErrorCodes.UNAUTHORIZED, "Unauthorized");
@@ -400,6 +453,7 @@ router.get("/sessions", async (req: any, res: any) => {
 // 9. DELETE /api/auth/sessions/:sessionId - Revoke Specific Session
 router.delete("/sessions/:sessionId", async (req: any, res: any) => {
   try {
+    if (isLocalFirstRuntime()) return res.json({ success: true, message: "Local sessions are stateless and cannot be individually revoked" });
     const userId = req.user?.userId || req.user?.id || req.user?.uid;
     if (!userId) {
       return sendApiError(res, req, 401, ApiErrorCodes.UNAUTHORIZED, "Unauthorized");

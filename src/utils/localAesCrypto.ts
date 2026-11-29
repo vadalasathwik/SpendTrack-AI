@@ -3,6 +3,7 @@
  * Secure local data encryption for offline IndexedDB caching.
  */
 
+import { getUnlockedStorageKey, hasSecureStorageSetup } from '../services/secureStorageKeyManager.js';
 const KEY_STORAGE_KEY = 'spendtrack_local_aes_raw_key';
 
 // Derive or retrieve persistent CryptoKey for local storage
@@ -103,4 +104,32 @@ export async function decryptLocalData<T>(cipherText: string): Promise<T> {
       throw new Error('Unable to decrypt cached entity.');
     }
   }
+}
+
+/**
+ * Fail-closed variants for the new local financial repository. Legacy cache
+ * callers retain the compatibility behavior above until their data is
+ * explicitly recovered; new authoritative records must never become plaintext
+ * when Web Crypto is unavailable or decryption fails.
+ */
+export async function encryptLocalDataStrict<T>(data: T): Promise<string> {
+  const key = (await hasSecureStorageSetup()) ? await getUnlockedStorageKey() : await getOrCreateCryptoKey();
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const encodedData = new TextEncoder().encode(JSON.stringify(data));
+  const encryptedBuffer = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encodedData);
+  const combined = new Uint8Array(iv.length + encryptedBuffer.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(encryptedBuffer), iv.length);
+  let binary = '';
+  for (const byte of combined) binary += String.fromCharCode(byte);
+  return window.btoa(binary);
+}
+
+export async function decryptLocalDataStrict<T>(cipherText: string): Promise<T> {
+  if (cipherText.startsWith('{') || cipherText.startsWith('[')) throw new Error('Plaintext local financial records are not accepted by the authoritative repository.');
+  const key = (await hasSecureStorageSetup()) ? await getUnlockedStorageKey() : await getOrCreateCryptoKey();
+  const binary = window.atob(cipherText);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const decryptedBuffer = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
+  return JSON.parse(new TextDecoder().decode(decryptedBuffer)) as T;
 }

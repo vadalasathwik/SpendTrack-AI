@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Sparkles, X, Send, Bot, DollarSign, Activity, FileText, ChevronUp, ChevronDown } from 'lucide-react';
 import { parseAndExecuteLocalAiIntent } from '../services/localAiParser.js';
-import { SpendTrackApi } from '../services/api.js';
+import { SpendTrackApi, isLocalFirstMode } from '../services/api.js';
+import { confirmLocalCfoDraft, cancelLocalCfoDraft } from '../services/localCfoDrafts.js';
 import { Expense, RecurringExpense, CategoryItem } from '../types.js';
 
 interface Message {
@@ -63,6 +64,10 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
     try {
       let result: { message: string; draft?: { id: string; type: string; payload: Record<string, unknown> } };
       try {
+        // Local-first mode never sends financial context to the server AI CFO.
+        // The deterministic parser reads the already-loaded local repository
+        // context and writes through the owner-scoped local API adapter.
+        if (isLocalFirstMode()) throw new Error('local-first');
         result = await SpendTrackApi.askCfo(textToSend);
       } catch {
         result = await parseAndExecuteLocalAiIntent(textToSend, { expenses, recurringExpenses, categories, incomes, investments, savings, emis, onRefreshData });
@@ -92,8 +97,8 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
     }
   };
 
-  const confirmDraft = async () => { if (!pendingDraft) return; await SpendTrackApi.confirmCfoDraft(pendingDraft.id); setPendingDraft(null); onRefreshData?.(); };
-  const cancelDraft = async () => { if (!pendingDraft) return; await SpendTrackApi.cancelCfoDraft(pendingDraft.id); setPendingDraft(null); };
+  const confirmDraft = async () => { if (!pendingDraft) return; if (isLocalFirstMode()) await confirmLocalCfoDraft(pendingDraft.id); else await SpendTrackApi.confirmCfoDraft(pendingDraft.id); setPendingDraft(null); onRefreshData?.(); };
+  const cancelDraft = async () => { if (!pendingDraft) return; if (isLocalFirstMode()) cancelLocalCfoDraft(pendingDraft.id); else await SpendTrackApi.cancelCfoDraft(pendingDraft.id); setPendingDraft(null); };
 
   return (
     <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:bottom-24 right-3 sm:right-6 z-50">
@@ -121,7 +126,7 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
               </div>
               <div>
                 <h3 className="font-extrabold text-sm text-white">SpendTrack AI CFO</h3>
-                <p className="text-[10px] text-violet-300">Local PostgreSQL Copilot</p>
+                <p className="text-[10px] text-violet-300">Device-local financial copilot</p>
               </div>
             </div>
             <button

@@ -16,9 +16,11 @@ import {
   Edit3,
 } from 'lucide-react';
 import { Expense, CategoryItem } from '../types.js';
-import { SpendTrackApi } from '../services/api.js';
+import { SpendTrackApi, isLocalFirstMode } from '../services/api.js';
 import { offlineSyncManager } from '../services/offlineSyncManager.js';
 import { formatCurrency } from '../utils/calculations.js';
+import { AttachmentStorage } from '../services/attachmentStorage.js';
+import { getStoredUserProfile } from '../services/authService.js';
 
 interface EditableReceiptItem {
   id: string;
@@ -339,11 +341,23 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         source: 'receipt',
       };
 
+      let stagedAttachmentId: string | undefined;
+      if (isLocalFirstMode() && selectedFile) {
+        const owner = getStoredUserProfile()?.id;
+        if (!owner) throw new Error('Sign in and unlock device storage before saving receipt images.');
+        const staged = await AttachmentStorage.save(owner, 'receipts', selectedFile, singleTransactionPayload.receiptDriveFileId);
+        stagedAttachmentId = staged.id;
+        singleTransactionPayload.receiptDriveFileId = staged.id;
+      }
+
       if (isOffline) {
         await offlineSyncManager.queueMutation('expenses', 'CREATE', singleTransactionPayload);
       } else {
         try {
-          await SpendTrackApi.saveReceiptVault({
+          if (isLocalFirstMode()) {
+            // Phase 2 keeps receipt review/expense metadata local. The image
+            // attachment adapter is intentionally deferred to Phase 3.
+          } else await SpendTrackApi.saveReceiptVault({
             merchant,
             invoiceNumber,
             purchaseDate,
@@ -368,7 +382,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         }
       }
 
-      await onSaveExpenses([singleTransactionPayload]);
+      try {
+        await onSaveExpenses([singleTransactionPayload]);
+      } catch (error) {
+        if (stagedAttachmentId) {
+          const owner = getStoredUserProfile()?.id;
+          if (owner) await AttachmentStorage.remove(owner, stagedAttachmentId).catch(() => undefined);
+        }
+        throw error;
+      }
       handleReset();
       onClose();
     } catch (err: any) {

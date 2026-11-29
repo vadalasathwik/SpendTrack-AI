@@ -144,6 +144,29 @@ export const handleGoogleCallback = async (code: string, codeVerifier: string, r
   };
 };
 
+/**
+ * Exchanges an OAuth code and verifies the Google profile without touching
+ * PostgreSQL. The caller is responsible for issuing a stateless local session.
+ */
+export const exchangeGoogleCallbackStateless = async (code: string, codeVerifier: string) => {
+  const clientId = getGoogleClientId();
+  if (!clientId) throw new Error("GOOGLE_CLIENT_ID is not configured in environment variables");
+  const oauth2Client = new OAuth2Client(clientId, getGoogleClientSecret(), getRedirectUri());
+  const { tokens } = await oauth2Client.getToken({ code, codeVerifier });
+  oauth2Client.setCredentials(tokens);
+  const userinfoRes = await oauth2Client.request<any>({ url: "https://www.googleapis.com/oauth2/v2/userinfo" });
+  const profile = userinfoRes.data || {};
+  if (!profile.id || !profile.email) throw new Error("Failed to retrieve profile from Google OAuth");
+  return {
+    id: `google_${String(profile.id).replace(/[^a-zA-Z0-9_-]/g, "_")}`,
+    googleId: String(profile.id),
+    email: String(profile.email),
+    name: String(profile.name || String(profile.email).split("@")[0]),
+    picture: String(profile.picture || ""),
+    provider: "google",
+  };
+};
+
 export const refreshSession = async (rawRefreshToken: string) => {
   if (!rawRefreshToken) {
     throw new Error("Missing refresh token");

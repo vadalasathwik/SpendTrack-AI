@@ -17,6 +17,9 @@ export interface JWTPayload {
   user: JWTUserPayload;
   iat: number;
   exp: number;
+  iss?: string;
+  aud?: string;
+  session?: boolean;
 }
 
 function isProductionRuntime(): boolean {
@@ -124,6 +127,11 @@ export function verifyJWT(token: string): JWTPayload {
   if (payload.exp && payload.exp < now) {
     throw new Error('JWT token has expired.');
   }
+
+  // New stateless local-first tokens are issuer/audience-bound. Legacy DB
+  // tokens remain valid during the transition because they omit these claims.
+  if (payload.iss !== undefined && payload.iss !== 'spendtrack') throw new Error('Invalid JWT issuer.');
+  if (payload.aud !== undefined && payload.aud !== 'spendtrack-client') throw new Error('Invalid JWT audience.');
 
   return payload;
 }

@@ -1,6 +1,7 @@
 import { SpendTrackApi } from './api.js';
 import { Expense, RecurringExpense, CategoryItem } from '../types.js';
 import { formatCurrency } from '../utils/calculations.js';
+import { createLocalCfoDraft } from './localCfoDrafts.js';
 
 export interface LocalAiContext {
   expenses: Expense[];
@@ -18,10 +19,11 @@ export interface LocalAiResponse {
   message: string;
   actionExecuted?: boolean;
   dataUpdated?: boolean;
+  draft?: { id: string; type: string; payload: Record<string, unknown> };
 }
 
 /**
- * Parses user input locally, executes database actions via SpendTrackApi,
+ * Parses user input locally, executes owner-scoped actions via SpendTrackApi,
  * and formats an intelligent financial copilot response using actual application data.
  */
 export async function parseAndExecuteLocalAiIntent(
@@ -117,7 +119,7 @@ export async function parseAndExecuteLocalAiIntent(
     }
 
     try {
-      await SpendTrackApi.createExpense({
+      const draft = createLocalCfoDraft('expense', {
         itemName: merchant,
         merchant,
         totalPrice: amount,
@@ -126,21 +128,14 @@ export async function parseAndExecuteLocalAiIntent(
         source: 'AI Copilot',
       });
 
-      if (context.onRefreshData) {
-        context.onRefreshData();
-      }
-
-      const totalUpdatedSpent = currentMonthSpent + amount;
-
       return {
-        message: `✅ **Expense Recorded to PostgreSQL**\n\n` +
+        message: `📝 **Expense draft ready for review**\n\n` +
           `• **Merchant/Item**: ${merchant}\n` +
           `• **Amount**: ${formatCurrency(amount)}\n` +
           `• **Category**: ${category}\n` +
           `• **Date**: Today (${new Date().toLocaleDateString('en-IN')})\n\n` +
-          `📊 *Total monthly spending updated to ${formatCurrency(totalUpdatedSpent)}.*`,
-        actionExecuted: true,
-        dataUpdated: true,
+          `Review and confirm to save this expense on this device.`,
+        draft,
       };
     } catch (err: any) {
       return {
@@ -175,23 +170,18 @@ export async function parseAndExecuteLocalAiIntent(
     else if (lower.includes('rental')) sourceName = 'Rental Income';
 
     try {
-      await SpendTrackApi.createIncome({
+      const draft = createLocalCfoDraft('income', {
         title: sourceName,
         amount,
       });
 
-      if (context.onRefreshData) {
-        context.onRefreshData();
-      }
-
       return {
-        message: `💰 **Income Credited to PostgreSQL**\n\n` +
+        message: `📝 **Income draft ready for review**\n\n` +
           `• **Source**: ${sourceName}\n` +
           `• **Amount Added**: ${formatCurrency(amount)}\n` +
           `• **Date**: ${new Date().toLocaleDateString('en-IN')}\n\n` +
-          `📈 *Your cash flow buffer has been updated.*`,
-        actionExecuted: true,
-        dataUpdated: true,
+          `Review and confirm to save this income on this device.`,
+        draft,
       };
     } catch (err: any) {
       return {
