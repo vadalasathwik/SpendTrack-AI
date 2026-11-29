@@ -8,14 +8,14 @@ The reviewed local release-candidate changes were committed on `feature/local-fi
 feat: finalize database-free V1 release candidate with mobile optimization and security hardening
 ```
 
-The final commit hash is reported by `git log -1` after this document is included. No push, merge, or deployment was performed.
+The final commit hash is `d9cce716872acbf9058d010dd32be7cfa3314381`. No push, merge, or deployment was performed.
 
 ## Git verification
 
 | Check | Result |
 | --- | --- |
 | Branch | `feature/local-first-v1` |
-| Working tree after commit | Clean |
+| Working tree before this documentation update | Clean |
 | Remote feature branch before push | `origin/feature/local-first-v1` at `1794c760…` |
 | `main` | Unchanged at `2dfddee6…` |
 | Outgoing local commits | One release-candidate commit, pending push approval |
@@ -50,6 +50,19 @@ The commit excludes `.env*`, local databases, `server/data/workspaces.json`, `di
 - `git diff --check`: PASS.
 - Local-first bundle contains no Prisma markers.
 
+## Fresh dependency audit acceptance
+
+The following results were executed by the project owner from a Mac terminal after restoring npm registry connectivity. They are recorded as user-provided evidence; they were not independently executed by this agent:
+
+```text
+npm ping --registry=https://registry.npmjs.org  -> PONG (433ms)
+npm audit --omit=dev                         -> found 0 vulnerabilities
+npm audit                                    -> 11 vulnerabilities
+                                               0 critical, 5 high, 5 moderate, 1 low
+```
+
+This supersedes the earlier cached/offline audit note for production dependencies. The full audit findings remain in development/build or legacy Prisma/PWA tooling paths and require a separate maintenance sprint; no dependency changes were made in this phase. The fresh production audit is a **PASS** for the local-first runtime dependency set. The full development audit is **not zero-risk** but does not block controlled synthetic-data staging because the local-first serverless bundle excludes Prisma and the affected tooling is not shipped as frontend runtime code.
+
 ## Push and deployment decision
 
 **Safe to commit locally: YES.**
@@ -65,3 +78,5 @@ This command has not been executed.
 **Safe to merge into `main`: NO — approval and live acceptance are still required.**
 
 **Safe for public production release: NO.** Manual deployed Google authentication/session persistence, live Vercel function inventory, fresh online dependency audit, and physical-device acceptance remain outstanding.
+
+The fresh production audit is now confirmed by owner-provided evidence; live Vercel inventory, manual OAuth persistence, and physical-device acceptance remain outstanding.

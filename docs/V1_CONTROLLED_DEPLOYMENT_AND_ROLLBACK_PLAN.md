@@ -57,6 +57,19 @@ If a production incident occurs after a separately approved promotion, revert to
 
 ## Current blockers
 
-- Fresh online `npm audit` remains blocked by local registry DNS; run it from a network-enabled terminal before deployment.
+- Owner-provided fresh online audit: `npm audit --omit=dev` found 0 vulnerabilities. Full `npm audit` reported 11 development/build/legacy findings (5 high, 5 moderate, 1 low, 0 critical); these are maintenance-sprint items and do not enter the local-first serverless bundle.
 - Live Vercel function inventory requires dashboard/API verification.
 - Manual deployed OAuth persistence and physical-device acceptance remain pending.
+
+## Manual Vercel verification required before push
+
+The local repository cannot authenticate to the Vercel team/project dashboard, so the following must be checked manually in team `self-cc2b`, project `spend-track-ai`:
+
+1. **Settings → Git:** repository is `vadalasathwik/SpendTrack-AI`; Production Branch is `main`; Preview deployments include unassigned feature branches.
+2. **Settings → Deployments/Protection:** automatic Preview deployments are enabled; Preview protection does not prevent the owner’s synthetic-data acceptance flow; no rule promotes feature branches to Production.
+3. **Domains:** `https://spend-track-ai-five.vercel.app` is assigned to Production only; no feature-branch domain is assigned as Production.
+4. **Environment Variables:** `LOCAL_FIRST_MODE=true` and `VITE_LOCAL_FIRST_MODE=true` are present in Preview; `DATABASE_URL` is absent; OAuth/Gemini/JWT variables are scoped correctly without displaying values in screenshots.
+5. **Functions/Deployment details:** only `api/index.ts` is discovered for the current commit; no `api/legacy.ts` function exists; the build references `dist` and the local-first API bundle.
+6. **Deployment event:** after a later approved push, confirm the event is labeled Preview, not Production, and record its URL and commit hash.
+
+Screenshots should include the relevant settings labels, branch/environment scope, deployment type, and function inventory while cropping all secret values, tokens, cookies, and personal data.
