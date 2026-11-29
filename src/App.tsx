@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import {
   Home,
   Receipt,
@@ -53,19 +53,19 @@ import { SpendTrackLogo } from './components/TrackPayLogo.js';
 import { SplashScreen } from './components/SplashScreen.js';
 import { SyncStatusBadge } from './components/SyncStatusBadge.js';
 import { DateRangePicker } from './components/DateRangePicker.js';
-import { AddExpenseModal } from './components/AddExpenseModal.js';
+const AddExpenseModal = lazy(() => import('./components/AddExpenseModal.js').then(m => ({ default: m.AddExpenseModal })));
 import { MobileMoreDrawer } from './components/MobileMoreDrawer.js';
 import { ProvisioningProgressModal } from './components/ProvisioningProgressModal.js';
-import { ReceiptScannerModal } from './components/ReceiptScannerModal.js';
+const ReceiptScannerModal = lazy(() => import('./components/ReceiptScannerModal.js').then(m => ({ default: m.ReceiptScannerModal })));
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.js';
-import { NotificationDrawer } from './components/NotificationDrawer.js';
-import { ConsumeQuantityModal } from './components/ConsumeQuantityModal.js';
-import { BudgetOnboardingModal } from './components/BudgetOnboardingModal.js';
+const NotificationDrawer = lazy(() => import('./components/NotificationDrawer.js').then(m => ({ default: m.NotificationDrawer })));
+const ConsumeQuantityModal = lazy(() => import('./components/ConsumeQuantityModal.js').then(m => ({ default: m.ConsumeQuantityModal })));
+const BudgetOnboardingModal = lazy(() => import('./components/BudgetOnboardingModal.js').then(m => ({ default: m.BudgetOnboardingModal })));
 import { QuickAddFAB } from './components/QuickAddFAB.js';
 import { ProfileSheet } from './components/ProfileSheet.js';
-import { GlobalSearchModal } from './components/GlobalSearchModal.js';
-import { FloatingAiCopilot } from './components/FloatingAiCopilot.js';
-import { FinanceOnboardingWizard } from './components/FinanceOnboardingWizard.js';
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal.js').then(m => ({ default: m.GlobalSearchModal })));
+const FloatingAiCopilot = lazy(() => import('./components/FloatingAiCopilot.js').then(m => ({ default: m.FloatingAiCopilot })));
+const FinanceOnboardingWizard = lazy(() => import('./components/FinanceOnboardingWizard.js').then(m => ({ default: m.FinanceOnboardingWizard })));
 import { HeaderLogo } from './components/ui/HeaderLogo.js';
 import { SearchTrigger } from './components/ui/SearchTrigger.js';
 import { MenuTrigger } from './components/ui/MenuTrigger.js';
@@ -74,7 +74,7 @@ import { FloatingDock } from './components/ui/FloatingDock.js';
 import { BottomSheet } from './components/ui/BottomSheet.js';
 import { ToastProvider, useToast } from './context/ToastContext.js';
 import { ToastContainer } from './components/ui/ToastContainer.js';
-import { AddIncomeModal } from './components/AddIncomeModal.js';
+const AddIncomeModal = lazy(() => import('./components/AddIncomeModal.js').then(m => ({ default: m.AddIncomeModal })));
 import { ConflictResolutionModal } from './components/ConflictResolutionModal.js';
 import { offlineSyncManager } from './services/offlineSyncManager.js';
 import { getCachedItems, saveAllCachedItems, OfflineMutation } from './services/offlineStore.js';
@@ -88,47 +88,47 @@ import { EmptyWorkspace } from './components/ui/EmptyWorkspace.js';
 
 
 // Pages
-import { DashboardPage } from './pages/DashboardPage.js';
-import { ExpensesPage } from './pages/ExpensesPage.js';
-import { MonthlyItemsPage } from './pages/MonthlyItemsPage.js';
-import { ItemsAnalyticsPage } from './pages/ItemsAnalyticsPage.js';
-import { AnalyticsPage } from './pages/AnalyticsPage.js';
-import { RecurringPage } from './pages/RecurringPage.js';
-import { SettingsPage } from './pages/SettingsPage.js';
-import { CategoriesPage } from './pages/CategoriesPage.js';
-import { AIAssistantPage } from './pages/AIAssistantPage.js';
+const DashboardPage = lazy(() => import('./pages/DashboardPage.js').then(m => ({ default: m.DashboardPage })));
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage.js').then(m => ({ default: m.ExpensesPage })));
+const MonthlyItemsPage = lazy(() => import('./pages/MonthlyItemsPage.js').then(m => ({ default: m.MonthlyItemsPage })));
+const ItemsAnalyticsPage = lazy(() => import('./pages/ItemsAnalyticsPage.js').then(m => ({ default: m.ItemsAnalyticsPage })));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage.js').then(m => ({ default: m.AnalyticsPage })));
+const RecurringPage = lazy(() => import('./pages/RecurringPage.js').then(m => ({ default: m.RecurringPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.js').then(m => ({ default: m.SettingsPage })));
+const CategoriesPage = lazy(() => import('./pages/CategoriesPage.js').then(m => ({ default: m.CategoriesPage })));
+const AIAssistantPage = lazy(() => import('./pages/AIAssistantPage.js').then(m => ({ default: m.AIAssistantPage })));
 import { WelcomePage } from './pages/WelcomePage.js';
-import { BudgetAIPage } from './pages/BudgetAIPage.js';
-import { BudgetDashboardPage } from './pages/BudgetDashboardPage.js';
-import { ReceiptScannerPage } from './pages/ReceiptScannerPage.js';
+const BudgetAIPage = lazy(() => import('./pages/BudgetAIPage.js').then(m => ({ default: m.BudgetAIPage })));
+const BudgetDashboardPage = lazy(() => import('./pages/BudgetDashboardPage.js').then(m => ({ default: m.BudgetDashboardPage })));
+const ReceiptScannerPage = lazy(() => import('./pages/ReceiptScannerPage.js').then(m => ({ default: m.ReceiptScannerPage })));
 import { Routes, Route } from 'react-router-dom';
 import { PrivacyPolicy } from "./pages/PrivacyPolicy.js";
 import { Terms } from "./pages/Terms.js";
-import { FamilyWorkspacePage } from './pages/FamilyWorkspacePage.js';
-import { FinancialNotebookPage } from './pages/FinancialNotebookPage.js';
-import { MonthlyPlannerPage } from './pages/MonthlyPlannerPage.js';
-import { WealthAllocationPage } from './pages/WealthAllocationPage.js';
-import { EmisPage } from './pages/EmisPage.js';
-import { InvestmentsPage } from './pages/InvestmentsPage.js';
-import { SavingsPage } from './pages/SavingsPage.js';
-import { FinanceHomePage } from './pages/FinanceHomePage.js';
-import { NotificationCenterPage } from './pages/NotificationCenterPage.js';
-import { FinanceHealthPage } from './pages/FinanceHealthPage.js';
-import { NetWorthPage } from './pages/NetWorthPage.js';
-import { GoalForecastPage } from './pages/GoalForecastPage.js';
-import { AiCfoPage } from './pages/AiCfoPage.js';
-import { FinancialInboxPage } from './pages/FinancialInboxPage.js';
-import { PortfolioPage } from './pages/PortfolioPage.js';
-import { GoldWorkspacePage } from './pages/GoldWorkspacePage.js';
-import { InsuranceVaultPage } from './pages/InsuranceVaultPage.js';
-import { DocumentVaultPage } from './pages/DocumentVaultPage.js';
-import { SalaryIntelligencePage } from './pages/SalaryIntelligencePage.js';
-import { TaxDashboardPage } from './pages/TaxDashboardPage.js';
-import { AiExecutiveWorkspacePage } from './pages/AiExecutiveWorkspacePage.js';
-import { QRVaultPage } from './pages/QRVaultPage.js';
-import { WalletPage } from './pages/WalletPage.js';
-import { ReceiptVaultPage } from './pages/ReceiptVaultPage.js';
-import { ReceiptDetailPage } from './pages/ReceiptDetailPage.js';
+const FamilyWorkspacePage = lazy(() => import('./pages/FamilyWorkspacePage.js').then(m => ({ default: m.FamilyWorkspacePage })));
+const FinancialNotebookPage = lazy(() => import('./pages/FinancialNotebookPage.js').then(m => ({ default: m.FinancialNotebookPage })));
+const MonthlyPlannerPage = lazy(() => import('./pages/MonthlyPlannerPage.js').then(m => ({ default: m.MonthlyPlannerPage })));
+const WealthAllocationPage = lazy(() => import('./pages/WealthAllocationPage.js').then(m => ({ default: m.WealthAllocationPage })));
+const EmisPage = lazy(() => import('./pages/EmisPage.js').then(m => ({ default: m.EmisPage })));
+const InvestmentsPage = lazy(() => import('./pages/InvestmentsPage.js').then(m => ({ default: m.InvestmentsPage })));
+const SavingsPage = lazy(() => import('./pages/SavingsPage.js').then(m => ({ default: m.SavingsPage })));
+const FinanceHomePage = lazy(() => import('./pages/FinanceHomePage.js').then(m => ({ default: m.FinanceHomePage })));
+const NotificationCenterPage = lazy(() => import('./pages/NotificationCenterPage.js').then(m => ({ default: m.NotificationCenterPage })));
+const FinanceHealthPage = lazy(() => import('./pages/FinanceHealthPage.js').then(m => ({ default: m.FinanceHealthPage })));
+const NetWorthPage = lazy(() => import('./pages/NetWorthPage.js').then(m => ({ default: m.NetWorthPage })));
+const GoalForecastPage = lazy(() => import('./pages/GoalForecastPage.js').then(m => ({ default: m.GoalForecastPage })));
+const AiCfoPage = lazy(() => import('./pages/AiCfoPage.js').then(m => ({ default: m.AiCfoPage })));
+const FinancialInboxPage = lazy(() => import('./pages/FinancialInboxPage.js').then(m => ({ default: m.FinancialInboxPage })));
+const PortfolioPage = lazy(() => import('./pages/PortfolioPage.js').then(m => ({ default: m.PortfolioPage })));
+const GoldWorkspacePage = lazy(() => import('./pages/GoldWorkspacePage.js').then(m => ({ default: m.GoldWorkspacePage })));
+const InsuranceVaultPage = lazy(() => import('./pages/InsuranceVaultPage.js').then(m => ({ default: m.InsuranceVaultPage })));
+const DocumentVaultPage = lazy(() => import('./pages/DocumentVaultPage.js').then(m => ({ default: m.DocumentVaultPage })));
+const SalaryIntelligencePage = lazy(() => import('./pages/SalaryIntelligencePage.js').then(m => ({ default: m.SalaryIntelligencePage })));
+const TaxDashboardPage = lazy(() => import('./pages/TaxDashboardPage.js').then(m => ({ default: m.TaxDashboardPage })));
+const AiExecutiveWorkspacePage = lazy(() => import('./pages/AiExecutiveWorkspacePage.js').then(m => ({ default: m.AiExecutiveWorkspacePage })));
+const QRVaultPage = lazy(() => import('./pages/QRVaultPage.js').then(m => ({ default: m.QRVaultPage })));
+const WalletPage = lazy(() => import('./pages/WalletPage.js').then(m => ({ default: m.WalletPage })));
+const ReceiptVaultPage = lazy(() => import('./pages/ReceiptVaultPage.js').then(m => ({ default: m.ReceiptVaultPage })));
+const ReceiptDetailPage = lazy(() => import('./pages/ReceiptDetailPage.js').then(m => ({ default: m.ReceiptDetailPage })));
 
 
 const DATE_RANGE_STORAGE_KEY = 'spendtrack_date_range';
@@ -1957,6 +1957,7 @@ export function App() {
 
                 {/* Main Content Area */}
                 <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10">
+                  <Suspense fallback={<div className="min-h-[40vh] grid place-items-center text-sm text-slate-400" role="status">Loading workspace…</div>}>
                   {activeTab === 'dashboard' && (
           <FinanceHomePage
             user={user}
@@ -2405,7 +2406,8 @@ export function App() {
             onAddIncome={handleAddIncome}
           />
         )}
-      </main>
+                  </Suspense>
+                </main>
 
       {/* FLOATING DOCK NAVIGATION */}
       <FloatingDock
@@ -2414,6 +2416,7 @@ export function App() {
         onOpenQuickAdd={() => setIsQuickAddSheetOpen(true)}
       />
 
+      <Suspense fallback={null}>
       {/* QUICK ADD ACTION BOTTOM SHEET */}
       <BottomSheet
         isOpen={isQuickAddSheetOpen}
@@ -2646,6 +2649,7 @@ export function App() {
           setActiveConflict(null);
         }}
       />
+      </Suspense>
     </div>
     </div>
           )

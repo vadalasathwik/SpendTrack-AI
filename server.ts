@@ -14,8 +14,14 @@ const envPath = path.resolve(cwd, ".env");
 dotenv.config({ path: envLocalPath, override: false });
 dotenv.config({ path: envPath, override: false });
 
-const { createExpressApp } = await import("./server/app.js");
-const app = createExpressApp();
+const localFirst = process.env.LOCAL_FIRST_MODE === "true";
+const { createLocalFirstApp } = localFirst
+  ? await import("./server/localFirstApp.js")
+  : { createLocalFirstApp: undefined };
+const { createExpressApp } = localFirst
+  ? { createExpressApp: undefined }
+  : await import("./server/app.js");
+const app = localFirst ? createLocalFirstApp!() : createExpressApp!();
 const PORT = process.env.PORT || 3000;
 // Tests must exercise the current Vite source rather than a potentially stale
 // production build. Only production serves the immutable dist directory.

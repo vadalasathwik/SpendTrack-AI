@@ -96,10 +96,16 @@ export function createExpressApp() {
 
   // Google authentication with rate limiting
   app.use("/api/auth", (req, res, next) => {
-    // The test-session fixture is already restricted to NODE_ENV=test,
-    // E2E_TEST_MODE=true and the disposable spendtrack_test database. Do not
-    // let the production auth limiter make a long browser suite flaky.
-    if (req.path === "/test/session" && process.env.NODE_ENV === "test" && process.env.E2E_TEST_MODE === "true") {
+    // The complete browser suite uses a disposable spendtrack_test database
+    // and synthetic users. Bypass the process-local limiter for that isolated
+    // test server so refresh requests cannot exhaust the production window
+    // across Chromium and WebKit projects. Production and preview runtimes
+    // always retain the authentication rate limit.
+    const databaseName = (() => {
+      try { return new URL(process.env.DATABASE_URL || "").pathname.replace(/^\//, "").split("/")[0]; }
+      catch { return ""; }
+    })();
+    if (process.env.NODE_ENV === "test" && process.env.E2E_TEST_MODE === "true" && databaseName === "spendtrack_test") {
       return next();
     }
     return authRateLimiter(req, res, next);
