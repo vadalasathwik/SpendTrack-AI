@@ -2,7 +2,7 @@
 
 ## Local checkpoint status
 
-The receipt persistence, inline unlock/retry, theme, test, and documentation changes are currently uncommitted on `feature/local-first-v1`. Previous remote feature commit: `f3ae631492cfca763227516192ac81d95d5218f3`; remote `main` remains `2dfddee6e382e18298fe5db4f3e62bf4ff41b517`.
+The receipt persistence, inline unlock/retry, theme, test, and documentation changes are committed on `feature/local-first-v1` as `930e321223da512466a6e388bdec1f87f684b295`. The previous remote feature commit was `f3ae631492cfca763227516192ac81d95d5218f3`; remote `main` remains `2dfddee6e382e18298fe5db4f3e62bf4ff41b517`.
 
 ## Verification
 
@@ -16,7 +16,9 @@ The receipt persistence, inline unlock/retry, theme, test, and documentation cha
 
 ## Deployment status
 
-No redeployment has been performed in this checkpoint. After the authorized commit/push, verify the protected Preview URL, build status, Preview protection, and Production isolation. Do not claim live OAuth completion without an authenticated callback and Home verification.
+The feature branch was pushed without force-push. The expected Preview URL returns Vercel SSO `HTTP 302`, confirming Deployment Protection remains enabled; no bypass was attempted. A deployment ID and build log are not independently available without dashboard/API access. Production health remains HTTP 200 with `status: healthy`, `database: local`, version `7.2.0`. No Production promotion occurred.
+
+Do not claim live OAuth completion without an authenticated callback and Home verification.
 
 ## Deferred scope
 

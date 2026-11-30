@@ -20,4 +20,4 @@ Google Sign-In, Home, Daily, Plan, Grow, Vault, calculators, offline persistence
 
 ## Remaining live gates
 
-Live Preview OAuth callback completion, physical-device rerun after this fix, and attachment recovery acceptance remain required. No real financial data was used.
+The new candidate is pushed as `930e321223da512466a6e388bdec1f87f684b295`. Live Preview OAuth callback completion and physical-device rerun after this fix remain required; the protected Preview returned SSO HTTP 302 to unauthenticated tooling. Attachment recovery acceptance also remains required. No real financial data was used.
