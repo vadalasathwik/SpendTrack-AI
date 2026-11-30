@@ -127,6 +127,7 @@ const TaxDashboardPage = lazy(() => import('./pages/TaxDashboardPage.js').then(m
 const AiExecutiveWorkspacePage = lazy(() => import('./pages/AiExecutiveWorkspacePage.js').then(m => ({ default: m.AiExecutiveWorkspacePage })));
 const QRVaultPage = lazy(() => import('./pages/QRVaultPage.js').then(m => ({ default: m.QRVaultPage })));
 const WalletPage = lazy(() => import('./pages/WalletPage.js').then(m => ({ default: m.WalletPage })));
+const SecureVaultPage = lazy(() => import('./pages/SecureVaultPage.js').then(m => ({ default: m.SecureVaultPage })));
 const ReceiptVaultPage = lazy(() => import('./pages/ReceiptVaultPage.js').then(m => ({ default: m.ReceiptVaultPage })));
 const ReceiptDetailPage = lazy(() => import('./pages/ReceiptDetailPage.js').then(m => ({ default: m.ReceiptDetailPage })));
 
@@ -355,32 +356,14 @@ export function App() {
   }, []);
 
   // Theme State with Persistence
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
-    try {
-      const saved = localStorage.getItem('trackpay_theme');
-      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-    } catch (e) {}
-    return 'dark';
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const initial = getStoredThemeMode();
+    applyThemeMode(initial);
+    return initial;
   });
 
   useEffect(() => {
-    const root = document.documentElement;
-    try {
-      localStorage.setItem('trackpay_theme', theme);
-    } catch (e) {}
-
-    if (theme === 'system') {
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (systemDark) {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
-    } else if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    applyThemeMode(theme);
   }, [theme]);
 
   // Splash Screen State
@@ -1991,7 +1974,7 @@ export function App() {
         )}
 
         {activeTab === 'wallet' && (
-          isLocalFirstMode() ? <LocalFirstUnavailable title="Financial Vault" /> : <WalletPage />
+          isLocalFirstMode() ? <SecureVaultPage /> : <WalletPage />
         )}
 
         {activeTab === 'receipts' && !selectedReceiptId && (
@@ -2342,7 +2325,7 @@ export function App() {
         )}
 
         {activeTab === 'qr-vault' && (
-          isLocalFirstMode() ? <LocalFirstUnavailable title="QR Vault" /> : <QRVaultPage />
+          isLocalFirstMode() ? <SecureVaultPage initialTab="qr" /> : <QRVaultPage />
         )}
 
         {activeTab === 'receipt-scanner' && (

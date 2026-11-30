@@ -22,6 +22,13 @@ router.get('/google/callback', async (req,res) => { try { const code=String(req.
 router.post('/refresh', (req,res) => { try { const token=cookie(req,SESSION_COOKIE); if(!token) return sendApiError(res,req,401,ApiErrorCodes.UNAUTHORIZED,'Missing local session cookie'); const decoded=verifyJWT(token) as any; if(!decoded.session||!decoded.user?.id) throw new Error('Invalid local session'); const accessToken=issue(res,decoded.user); res.json({accessToken,token:accessToken,user:decoded.user}); } catch(e:any) { res.clearCookie(SESSION_COOKIE,cookieOptions()); sendApiError(res,req,401,ApiErrorCodes.UNAUTHORIZED,e.message||'Invalid local session'); } });
 router.post('/logout', (_req,res) => { res.clearCookie(SESSION_COOKIE,cookieOptions()); res.json({success:true}); });
 router.post('/logout-all', (_req,res) => { res.clearCookie(SESSION_COOKIE,cookieOptions()); res.json({success:true,message:'Local session cleared; other devices are not server-tracked'}); });
+router.post('/test/session', (req, res) => {
+  if (process.env.NODE_ENV !== 'test' || process.env.E2E_TEST_MODE !== 'true') return sendApiError(res, req, 404, ApiErrorCodes.NOT_FOUND, 'Not found');
+  const requestedLabel = typeof req.body?.label === 'string' ? req.body.label.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32) : 'a';
+  const label = requestedLabel || 'a';
+  issue(res, { id: `local-e2e-${label}`, email: `local-e2e-${label}@test.invalid`, name: `Local E2E ${label.toUpperCase()}`, picture: '', googleId: `local-e2e-google-${label}`, provider: 'test' });
+  return res.status(204).end();
+});
 router.get('/me', (req:any,res) => res.json({ user:req.user }));
 router.get('/sessions', (_req,res) => res.json({sessions:[],mode:'stateless-local'}));
 router.delete('/sessions/:id', (_req,res) => res.json({success:true,message:'Local sessions are stateless'}));

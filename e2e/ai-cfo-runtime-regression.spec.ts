@@ -7,9 +7,21 @@ test('AI CFO browser conversation uses PostgreSQL amounts, dates, categories and
   expect(refreshed.ok()).toBeTruthy();
   const accessToken = (await refreshed.json()).accessToken as string;
   const created: string[] = [];
+  const isoDate = (offsetDays: number) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() - offsetDays);
+    return date.toISOString().slice(0, 10);
+  };
+  const isoMonthDate = (monthsAgo: number, day: number) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setMonth(date.getMonth() - monthsAgo, day);
+    return date.toISOString().slice(0, 10);
+  };
   const fixtures = [
-    ['Swiggy', 240, '2026-11-29', 'Food & Dining'], ['Groceries', 350, '2026-11-28', 'Groceries'], ['Food', 150, '2026-11-28', 'Food & Dining'],
-    ['Groceries', 1748.26, '2026-11-26', 'Groceries'], ['Groceries', 500, '2026-11-20', 'Groceries'], ['Groceries', 800, '2026-10-15', 'Groceries'],
+    ['Swiggy', 240, isoDate(0), 'Food & Dining'], ['Groceries', 350, isoDate(1), 'Groceries'], ['Food', 150, isoDate(1), 'Food & Dining'],
+    ['Groceries', 1748.26, isoDate(3), 'Groceries'], ['Groceries', 500, isoDate(9), 'Groceries'], ['Groceries', 800, isoMonthDate(1, 15), 'Groceries'],
   ] as const;
   try {
     for (const [title, amount, purchaseDate, category] of fixtures) {

@@ -13,7 +13,6 @@ import {
   Moon,
   Sun,
   Palette,
-  Globe,
   Database,
   Lock,
   Bot,
@@ -44,8 +43,8 @@ interface SettingsPageProps {
   onSignOut: () => void;
   userEmail?: string;
   onNavigateToCategories?: () => void;
-  themeMode?: 'light' | 'dark' | 'system';
-  onChangeThemeMode?: (mode: 'light' | 'dark' | 'system') => void;
+  themeMode?: 'light' | 'dark';
+  onChangeThemeMode?: (mode: 'light' | 'dark') => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -219,11 +218,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
                   Theme Mode
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'light', name: 'Light', icon: Sun },
                     { id: 'dark', name: 'Dark', icon: Moon },
-                    { id: 'system', name: 'System', icon: Globe },
                   ].map((m) => {
                     const Icon = m.icon;
                     const isSelected = themeMode === m.id;

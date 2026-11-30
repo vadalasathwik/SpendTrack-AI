@@ -5,6 +5,7 @@ import { getJwtSecret, signJWT, verifyJWT } from '../server/auth/jwt.js';
 import { generateGoogleAuthUrl } from '../server/services/auth.service.js';
 import { isOwnedByActiveUser } from '../src/services/offlineStore.js';
 import { decryptBackupData, encryptBackupData } from '../src/utils/backupEncryption.js';
+import { maskAccountNumber, validateUpiId } from '../src/services/secureVaultStore.js';
 
 const savedEnv = { ...process.env };
 
@@ -61,4 +62,11 @@ test('legacy encoded backups remain recoverable but new insecure backup exports 
   assert.deepEqual(decryptBackupData(legacy), { data: { expenses: [] } });
   assert.throws(() => decryptBackupData('TRACKPAY_ENC_V5:TrackPay2026:not-base64'), /InvalidCharacterError|Unexpected token/);
   assert.throws(() => encryptBackupData({ data: {} }), /not available yet/);
+});
+
+test('secure Vault input validation never accepts malformed UPI identifiers and masks account numbers', () => {
+  assert.equal(validateUpiId('alex@example'), true);
+  assert.equal(validateUpiId('not-an-upi'), false);
+  assert.equal(validateUpiId('alex@example<script>'), false);
+  assert.equal(maskAccountNumber('123456789012'), '•••• •••• 9012');
 });

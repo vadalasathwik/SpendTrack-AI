@@ -51,3 +51,22 @@ export async function deleteCalculation(ownerId: string, id: string): Promise<vo
   const db = await openDb();
   await new Promise<void>((resolve, reject) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(`${ownerId}:${id}`); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error || new Error('Unable to delete calculation.')); });
 }
+
+/** Export decrypted scenarios only for immediate inclusion in an independently
+ * encrypted backup. The passphrase is supplied by the user and never stored. */
+export async function exportCalculations(ownerId: string, passphrase: string): Promise<SavedCalculation[]> {
+  return loadCalculations(ownerId, passphrase);
+}
+
+/** Restore scenarios using the target device's existing calculator repository. */
+export async function importCalculations(ownerId: string, calculations: SavedCalculation[], passphrase: string): Promise<{ imported: number; skipped: number }> {
+  const existing = new Set((await loadCalculations(ownerId, passphrase)).map((item) => item.id));
+  let imported = 0; let skipped = 0;
+  for (const calculation of calculations) {
+    if (!calculation?.id || existing.has(calculation.id)) { skipped++; continue; }
+    await saveCalculation(ownerId, calculation, passphrase);
+    existing.add(calculation.id);
+    imported++;
+  }
+  return { imported, skipped };
+}

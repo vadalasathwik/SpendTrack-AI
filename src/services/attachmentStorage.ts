@@ -10,6 +10,30 @@ async function decryptBlob(blob: Blob, mimeType: string): Promise<Blob> { const 
 function bytes(value: Uint8Array): string { let s=''; for(const b of value)s+=String.fromCharCode(b); return btoa(s); }
 async function persistFallback(meta: AttachmentMetadata, blob: Blob): Promise<void> { const db=await idb(); await new Promise<void>((resolve,reject)=>{const tx=db.transaction([META,BLOBS],'readwrite'); tx.objectStore(META).put(meta); tx.objectStore(BLOBS).put({id:meta.id, blob}); tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(new Error('Attachment persistence failed.'));}); }
 export const AttachmentStorage = {
+  async exportPortable(ownerKey: string): Promise<Array<{ metadata: AttachmentMetadata; base64: string }>> {
+    const records: Array<{ metadata: AttachmentMetadata; base64: string }> = [];
+    let total = 0;
+    for (const metadata of await this.list(ownerKey)) {
+      const blob = await this.read(ownerKey, metadata.id);
+      total += blob.size;
+      if (total > 50 * 1024 * 1024) throw new Error('Attachments exceed the 50 MB backup limit.');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
+      records.push({ metadata, base64: btoa(binary) });
+    }
+    return records;
+  },
+  async importPortable(ownerKey: string, records: Array<{ metadata: AttachmentMetadata; base64: string }>): Promise<{ imported: number; skipped: number }> {
+    let imported = 0; let skipped = 0;
+    for (const record of records || []) {
+      if (!record?.metadata?.id || !record.base64 || (await this.list(ownerKey)).some((item) => item.id === record.metadata.id)) { skipped++; continue; }
+      const bytes = Uint8Array.from(atob(record.base64), (character) => character.charCodeAt(0));
+      const blob = new Blob([bytes], { type: record.metadata.mimeType });
+      await this.save(ownerKey, record.metadata.kind, blob, record.metadata.recordId);
+      imported++;
+    }
+    return { imported, skipped };
+  },
   async save(ownerKey: string, kind: AttachmentKind, input: Blob, recordId?: string): Promise<AttachmentMetadata> {
     const owner=assertOwner(ownerKey); if (!(input instanceof Blob) || input.size > 15*1024*1024) throw new Error('Attachment is invalid or exceeds the 15 MB limit.');
     const id=crypto.randomUUID(); const now=new Date().toISOString(); const encrypted=await encryptBlob(input); let storage:'opfs'|'idb'='idb';

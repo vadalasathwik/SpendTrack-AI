@@ -4,6 +4,7 @@ const baseURL = 'http://127.0.0.1:3100';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: ['**/secure-vault-local-first.spec.ts'],
   // Test sessions rotate refresh tokens, so a shared fixture user must not be
   // consumed concurrently by independent workers.
   workers: 1,

@@ -19,7 +19,7 @@ export interface EmiResult {
   totalInterest: number;
   totalRepayment: number;
   schedule: EmiRow[];
-  annual: Array<{ year: number; principal: number; interest: number; payment: number }>;
+  annual: Array<{ year: number; openingBalance: number; closingBalance: number; principal: number; interest: number; payment: number }>;
 }
 
 export interface SalaryInput {
@@ -74,7 +74,7 @@ export function calculateEmi(input: EmiInput): EmiResult {
   const totalRepayment = round(input.principal + totalInterest);
   const annual = Array.from({ length: Math.ceil(input.tenureMonths / 12) }, (_, index) => {
     const rows = schedule.slice(index * 12, index * 12 + 12);
-    return { year: index + 1, principal: round(rows.reduce((sum, row) => sum + row.principal, 0)), interest: round(rows.reduce((sum, row) => sum + row.interest, 0)), payment: round(rows.reduce((sum, row) => sum + row.payment, 0)) };
+    return { year: index + 1, openingBalance: rows[0]?.openingBalance || 0, closingBalance: rows[rows.length - 1]?.closingBalance || 0, principal: round(rows.reduce((sum, row) => sum + row.principal, 0)), interest: round(rows.reduce((sum, row) => sum + row.interest, 0)), payment: round(rows.reduce((sum, row) => sum + row.payment, 0)) };
   });
   return { monthlyEmi: round(rawEmi), totalPrincipal: round(input.principal), totalInterest, totalRepayment, schedule, annual };
 }
