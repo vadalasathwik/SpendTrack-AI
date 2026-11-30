@@ -36,4 +36,5 @@ export function applyThemeMode(mode: ThemeMode): void {
   const root = document.documentElement;
   root.classList.toggle('dark', mode === 'dark');
   root.classList.remove('amoled');
+  root.dataset.theme = mode;
 }

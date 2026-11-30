@@ -19,8 +19,6 @@ import { Expense, CategoryItem } from '../types.js';
 import { SpendTrackApi, isLocalFirstMode } from '../services/api.js';
 import { offlineSyncManager } from '../services/offlineSyncManager.js';
 import { formatCurrency } from '../utils/calculations.js';
-import { AttachmentStorage } from '../services/attachmentStorage.js';
-import { getStoredUserProfile } from '../services/authService.js';
 
 interface EditableReceiptItem {
   id: string;
@@ -69,6 +67,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [merchant, setMerchant] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
   const [taxAmount, setTaxAmount] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [currency, setCurrency] = useState('INR');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
@@ -96,9 +95,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  const totalPriceCalculated = useMemo(() => {
-    return items.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
-  }, [items]);
+  const totalPriceCalculated = useMemo(() => Math.max(0, items.reduce((sum, item) => sum + (Number(item.price) || 0), 0) + (Number(taxAmount) || 0) - (Number(discountAmount) || 0)), [items, taxAmount, discountAmount]);
 
   // Duplicate Check
   const duplicateMatch = useMemo(() => {
@@ -126,6 +123,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setMerchant('');
     setPurchaseDate(new Date().toISOString().split('T')[0]);
     setTaxAmount(0);
+    setDiscountAmount(0);
     setCurrency('INR');
     setInvoiceNumber('');
     setPaymentMethod('UPI');
@@ -233,6 +231,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       if (result.merchant) setMerchant(result.merchant);
       if (result.purchaseDate) setPurchaseDate(result.purchaseDate);
       if (typeof result.taxAmount === 'number') setTaxAmount(result.taxAmount);
+      if (typeof result.discount === 'number') setDiscountAmount(result.discount);
       if (result.currency) setCurrency(result.currency);
       if (result.invoiceNumber) setInvoiceNumber(result.invoiceNumber);
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
@@ -341,16 +340,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         source: 'receipt',
       };
 
-      let stagedAttachmentId: string | undefined;
-      if (isLocalFirstMode() && selectedFile) {
-        const owner = getStoredUserProfile()?.id;
-        if (!owner) throw new Error('Sign in and unlock device storage before saving receipt images.');
-        const staged = await AttachmentStorage.save(owner, 'receipts', selectedFile, singleTransactionPayload.receiptDriveFileId);
-        stagedAttachmentId = staged.id;
-        singleTransactionPayload.receiptDriveFileId = staged.id;
-      }
-
-      if (isOffline) {
+      if (isOffline && !isLocalFirstMode()) {
         await offlineSyncManager.queueMutation('expenses', 'CREATE', singleTransactionPayload);
       } else {
         try {
@@ -382,20 +372,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         }
       }
 
-      try {
-        await onSaveExpenses([singleTransactionPayload]);
-      } catch (error) {
-        if (stagedAttachmentId) {
-          const owner = getStoredUserProfile()?.id;
-          if (owner) await AttachmentStorage.remove(owner, stagedAttachmentId).catch(() => undefined);
-        }
-        throw error;
-      }
+      await onSaveExpenses([singleTransactionPayload]);
       handleReset();
       onClose();
     } catch (err: any) {
       console.error('Failed to save receipt expense:', err);
-      setErrorMessage(err.message || 'Failed to save transaction to database.');
+      const message = String(err?.message || '');
+      setErrorMessage(message.includes('Unable to protect') || message.includes('locked')
+        ? 'Device storage is locked. Unlock it in Settings → Security, then retry; your extracted receipt review is preserved.'
+        : (message || 'Unable to protect the local financial record. Retry safely.'));
     } finally {
       setIsSaving(false);
     }

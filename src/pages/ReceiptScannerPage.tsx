@@ -22,6 +22,7 @@ import {
 import { CategoryItem, Expense } from '../types.js';
 import { SpendTrackApi } from '../services/api.js';
 import { GlassCard } from '../components/ui/GlassCard.js';
+import { unlockSecureStorage } from '../services/secureStorageKeyManager.js';
 
 interface ExtractedItem {
   id: string;
@@ -56,12 +57,20 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
   const [scanStep, setScanStep] = useState('Uploading image…');
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [requiresUnlock, setRequiresUnlock] = useState(false);
+  const [unlockPassphrase, setUnlockPassphrase] = useState('');
+  const [isUnlocking, setIsUnlocking] = useState(false);
 
   // Extracted Editable Form State
   const [isExtracted, setIsExtracted] = useState(false);
   const [title, setTitle] = useState('');
   const [merchant, setMerchant] = useState('');
   const [amount, setAmount] = useState<string>('');
+  const [taxAmount, setTaxAmount] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [currency, setCurrency] = useState('INR');
   const [purchaseDate, setPurchaseDate] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
@@ -154,6 +163,11 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
       setTitle(extracted.title || extracted.merchant || 'Receipt Purchase');
       setMerchant(extracted.merchant || extracted.title || 'Store Merchant');
       setAmount(String(extracted.amount || extracted.total || 0));
+      setTaxAmount(Number(extracted.taxAmount) || 0);
+      setDiscountAmount(Number(extracted.discount) || 0);
+      setInvoiceNumber(extracted.invoiceNumber || '');
+      setPaymentMethod(extracted.paymentMethod || '');
+      setCurrency(extracted.currency || 'INR');
       setPurchaseDate(
         extracted.purchaseDate || extracted.date || new Date().toISOString().split('T')[0]
       );
@@ -202,6 +216,7 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
 
     setIsSaving(true);
     setError(null);
+    setRequiresUnlock(false);
 
     try {
       await onSaveExpense({
@@ -210,11 +225,15 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
         totalPrice: numAmount,
         category,
         purchaseDate,
-        notes: `Merchant: ${merchant} | Scanned via Gemini Vision AI`,
+        taxAmount,
+        currency,
+        invoiceNumber,
+        paymentMethod,
+        notes: `Merchant: ${merchant} | Scanned via Gemini Vision AI${discountAmount ? ` | Discount: ${discountAmount}` : ''}`,
         source: 'receipt',
       });
 
-      setSuccessMsg(`Expense "${title}" saved successfully to PostgreSQL!`);
+      setSuccessMsg(`Expense "${title}" saved securely on this device.`);
       setSelectedFile(null);
       setPreviewUrl(null);
       setBase64Data(null);
@@ -222,6 +241,11 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
       setTitle('');
       setMerchant('');
       setAmount('');
+      setTaxAmount(0);
+      setDiscountAmount(0);
+      setInvoiceNumber('');
+      setPaymentMethod('');
+      setCurrency('INR');
       setItems([]);
 
       if (onNavigateToExpenses) {
@@ -231,7 +255,12 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
       }
     } catch (err: any) {
       console.error('Save expense error:', err);
-      setError(err.message || 'Failed to save expense.');
+      const message = String(err?.message || '');
+      const locked = message.includes('Unable to protect') || message.includes('locked');
+      setRequiresUnlock(locked);
+      setError(locked
+        ? 'Device storage is locked. Unlock it in Settings → Security, then press Confirm & Save Expense again; your extracted receipt review is preserved.'
+        : (message || 'Unable to protect the local financial record. Retry without leaving this review.'));
     } finally {
       setIsSaving(false);
     }
@@ -286,14 +315,20 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
 
       {/* Notifications */}
       {error && (
-        <div className="p-4 rounded-[16px] bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="p-4 rounded-[16px] bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             <span>{error}</span>
+            </div>
+            <button onClick={() => setError(null)} className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-lg">
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button onClick={() => setError(null)} className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-lg">
-            <X className="w-4 h-4" />
-          </button>
+          {requiresUnlock && <div className="flex flex-col sm:flex-row gap-2">
+            <input aria-label="Receipt unlock passphrase" type="password" value={unlockPassphrase} onChange={(event) => setUnlockPassphrase(event.target.value)} placeholder="Storage passphrase" className="min-h-10 flex-1 rounded-xl border border-rose-300 bg-white px-3 text-slate-900 dark:border-rose-700 dark:bg-slate-900 dark:text-white" />
+            <button type="button" disabled={isUnlocking || !unlockPassphrase} onClick={async () => { setIsUnlocking(true); try { await unlockSecureStorage(unlockPassphrase); setUnlockPassphrase(''); setRequiresUnlock(false); setError('Storage unlocked. Confirm & Save Expense to retry.'); } catch (unlockError: any) { setError(unlockError?.message || 'Unable to unlock device storage.'); } finally { setIsUnlocking(false); } }} className="min-h-10 rounded-xl bg-rose-700 px-4 text-white">{isUnlocking ? 'Unlocking…' : 'Unlock & retry'}</button>
+          </div>}
         </div>
       )}
 
@@ -456,7 +491,7 @@ export const ReceiptScannerPage: React.FC<ReceiptScannerPageProps> = ({
                   disabled={isSaving}
                   className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg cursor-pointer"
                 >
-                  {isSaving ? 'Saving to PostgreSQL…' : 'Confirm & Save Expense'}
+                  {isSaving ? 'Saving securely…' : 'Confirm & Save Expense'}
                 </button>
               </div>
             ) : (

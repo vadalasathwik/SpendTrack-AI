@@ -30,6 +30,14 @@
   --color-red: #B91C1C;
 }
 
+html[data-theme='light'], html:not(.dark) {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 .dark {
   --bg: #0F172A;
   --card: #1E293B;

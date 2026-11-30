@@ -11,11 +11,9 @@ import {
   ShieldCheck,
   Moon,
   Sun,
-  Monitor,
   Lock,
   WifiOff,
   Bell,
-  Eye,
   Laptop,
   Smartphone,
   Globe,
@@ -135,12 +133,10 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
             <h5 className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
               Appearance
             </h5>
-            <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
               {[
                 { id: 'light', label: 'Light', icon: Sun },
                 { id: 'dark', label: 'Dark', icon: Moon },
-                { id: 'amoled', label: 'AMOLED', icon: Eye },
-                { id: 'system', label: 'System', icon: Monitor },
               ].map((t) => {
                 const Icon = t.icon;
                 const isActive = themeMode === t.id;
