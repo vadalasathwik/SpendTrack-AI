@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 async function prepare(page: import('@playwright/test').Page) {
-  const splash = page.locator('div.fixed').filter({ hasText: 'Smart Personal Finance OS' });
+  const splash = page.locator('div.fixed').filter({ hasText: 'Smart personal finance' });
   await expect.poll(async () => {
     if (await splash.count() === 0) return true;
     return (await splash.first().getAttribute('class'))?.includes('pointer-events-none') ?? false;
   }, { timeout: 15_000 }).toBe(true);
-  const skip = page.getByRole('button', { name: 'Skip for now' });
+  const skip = page.locator('#budget-onboarding-modal-dialog').getByRole('button', { name: 'Skip for now' });
   if (await skip.count()) {
     await skip.first().click({ force: true });
     await expect(page.locator('#budget-onboarding-modal-dialog')).toHaveCount(0, { timeout: 10_000 });
