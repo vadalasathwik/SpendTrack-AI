@@ -67,7 +67,7 @@ export const FinanceHealthPage: React.FC<FinanceHealthPageProps> = ({ onNavigate
   return (
     <div className="space-y-6 pb-28 max-w-[1440px] mx-auto animate-in fade-in duration-300">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 p-6 rounded-[28px] border border-emerald-800/40 shadow-xl relative overflow-hidden">
+      <div className="theme-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent p-6 rounded-[28px] border border-emerald-500/30 shadow-xl relative overflow-hidden">
         <div className="relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold mb-2">
             <Activity className="w-3.5 h-3.5" />
@@ -76,7 +76,7 @@ export const FinanceHealthPage: React.FC<FinanceHealthPageProps> = ({ onNavigate
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
             Financial Health 2.0 Diagnostic
           </h1>
-          <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 max-w-xl">
             Multi-factor weighted evaluation across Savings (20%), EMI (20%), Emergency Buffer (20%), Budget Discipline (15%), Net Worth Growth (15%), & Investment Consistency (10%).
           </p>
         </div>

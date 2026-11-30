@@ -18,6 +18,7 @@ import {
   sendApiError,
 } from "./middleware/apiError.js";
 import { aiChatRateLimit, receiptScanRateLimit } from "./middleware/rateLimit.js";
+import { isLocalFirstRuntime, validateEnvironment } from "./config/env.js";
 
 dotenv.config();
 
@@ -43,11 +44,12 @@ const authRateLimiter = rateLimit({
 });
 
 export function createExpressApp() {
+  validateEnvironment();
   assertJwtSecretConfigured();
 
   const app = express();
 
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(helmet({ contentSecurityPolicy: false, referrerPolicy: { policy: "no-referrer" }, hsts: process.env.NODE_ENV === "production" ? undefined : false }));
   app.use(compression());
 
   app.use(
@@ -72,8 +74,11 @@ export function createExpressApp() {
     return express.json({ limit })(req, res, next);
   });
 
-  // Production Health check with Prisma ping
+  // Health check is database-independent in explicit local-first mode.
   app.get("/api/health", async (_, res) => {
+    if (isLocalFirstRuntime()) {
+      return res.json({ status: "healthy", database: "local", version: "7.2.0", uptime: process.uptime() });
+    }
     let dbStatus = "connected";
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -90,7 +95,21 @@ export function createExpressApp() {
   });
 
   // Google authentication with rate limiting
-  app.use("/api/auth", authRateLimiter, authRoutes);
+  app.use("/api/auth", (req, res, next) => {
+    // The complete browser suite uses a disposable spendtrack_test database
+    // and synthetic users. Bypass the process-local limiter for that isolated
+    // test server so refresh requests cannot exhaust the production window
+    // across Chromium and WebKit projects. Production and preview runtimes
+    // always retain the authentication rate limit.
+    const databaseName = (() => {
+      try { return new URL(process.env.DATABASE_URL || "").pathname.replace(/^\//, "").split("/")[0]; }
+      catch { return ""; }
+    })();
+    if (process.env.NODE_ENV === "test" && process.env.E2E_TEST_MODE === "true" && databaseName === "spendtrack_test") {
+      return next();
+    }
+    return authRateLimiter(req, res, next);
+  }, authRoutes);
 
   // Authenticate JWT for all subsequent /api routes
   app.use(authenticateJWT);
@@ -99,7 +118,7 @@ export function createExpressApp() {
   app.get("/api/workspace/status", (req, res) => {
     res.json({
       success: true,
-      database: "postgresql",
+      database: isLocalFirstRuntime() ? "local" : "postgresql",
     });
   });
 
@@ -134,6 +153,16 @@ export function createExpressApp() {
         code = "INVALID_RECEIPT_IMAGE";
         status = 400;
         userMessage = "Invalid or unreadable receipt image.";
+      } else if (msg === "RECEIPT_AI_INVALID_RESPONSE") {
+        code = "RECEIPT_AI_INVALID_RESPONSE";
+        userMessage = "The receipt could not be read reliably. Please review it manually.";
+      } else if (err?.kind === "RATE_LIMITED") {
+        code = "RECEIPT_AI_RATE_LIMITED";
+        status = 429;
+        userMessage = "Receipt scanning is temporarily rate-limited. Please try again shortly.";
+      } else if (err?.kind === "MODEL_UNAVAILABLE") {
+        code = "RECEIPT_AI_MODEL_UNAVAILABLE";
+        userMessage = "Receipt scanning is temporarily unavailable for this model.";
       }
 
       return res.status(status).json({

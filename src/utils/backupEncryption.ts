@@ -1,8 +1,7 @@
 export function encryptBackupData(data: any, passkey: string = 'TrackPay2026'): string {
-  const jsonStr = JSON.stringify(data);
-  // Base64 encoding with passkey salt marker for encrypted backup transport
-  const encoded = btoa(encodeURIComponent(jsonStr));
-  return `TRACKPAY_ENC_V5:${passkey}:${encoded}`;
+  void data;
+  void passkey;
+  throw new Error('Secure backup export is not available yet. Legacy Base64 backup encoding is not encryption.');
 }
 
 export function decryptBackupData(encryptedStr: string, passkey: string = 'TrackPay2026'): any {
@@ -10,6 +9,9 @@ export function decryptBackupData(encryptedStr: string, passkey: string = 'Track
     // Fallback to unencrypted JSON
     return JSON.parse(encryptedStr);
   }
+
+  // Recovery-only support for existing legacy files. The format is encoded
+  // plaintext, not encrypted; new exports are intentionally blocked above.
 
   const parts = encryptedStr.split(':');
   const storedPasskey = parts[1];

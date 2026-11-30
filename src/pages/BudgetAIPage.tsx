@@ -353,7 +353,7 @@ export const BudgetAIPage: React.FC<BudgetAIPageProps> = ({
           </div>
 
           <div className="mt-6 pt-4 border-t border-emerald-800/60 text-[11px] text-emerald-300 font-semibold">
-            &bull; Updated dynamically using Gemini 3.6 Vision & Analytics Engine
+            &bull; Updated dynamically using Gemini AI analytics
           </div>
         </div>
 

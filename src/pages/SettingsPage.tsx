@@ -10,10 +10,6 @@ import {
   LogOut,
   User as UserIcon,
   Bell,
-  Moon,
-  Sun,
-  Palette,
-  Globe,
   Database,
   Lock,
   Bot,
@@ -30,6 +26,9 @@ import {
   exportExpensesCSV,
   importBackupJSON,
 } from '../utils/mobileStorage.js';
+import { hasSecureStorageSetup, isStorageUnlocked, setupSecureStorage, unlockSecureStorage, lockSecureStorage } from '../services/secureStorageKeyManager.js';
+import { exportLocalBackup, previewLocalBackup, restoreLocalBackup, setBackupPassphrase } from '../services/localBackupService.js';
+import { isLocalFirstMode } from '../services/api.js';
 
 interface SettingsPageProps {
   categories: CategoryItem[];
@@ -41,8 +40,6 @@ interface SettingsPageProps {
   onSignOut: () => void;
   userEmail?: string;
   onNavigateToCategories?: () => void;
-  themeMode?: 'light' | 'dark' | 'system';
-  onChangeThemeMode?: (mode: 'light' | 'dark' | 'system') => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -54,13 +51,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onImportCsv,
   onSignOut,
   userEmail,
-  themeMode = 'dark',
-  onChangeThemeMode,
 }) => {
-  const [activeTab, setActiveTab] = useState<'appearance' | 'homelayout' | 'aipersona' | 'security'>('appearance');
-
-  // Appearance State
-  const [theme, setTheme] = useState<'midnight' | 'emerald' | 'sapphire' | 'graphite'>('midnight');
+  const [activeTab, setActiveTab] = useState<'homelayout' | 'aipersona' | 'security'>('homelayout');
   const [currency, setCurrency] = useState<string>(userSettings?.currency || 'INR');
 
   // Home Layout State
@@ -76,6 +68,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   // Active Device Sessions State
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
+  const [secureReady, setSecureReady] = useState(false);
+  const [secureUnlocked, setSecureUnlocked] = useState(false);
+  const [storageMessage, setStorageMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeTab === 'security') {
@@ -86,6 +81,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         .finally(() => setLoadingSessions(false));
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'security') return;
+    hasSecureStorageSetup().then(setSecureReady).catch(() => setSecureReady(false));
+    setSecureUnlocked(isStorageUnlocked());
+    navigator.storage?.persist?.().catch(() => undefined);
+  }, [activeTab]);
+
+  const askPassphrase = () => window.prompt('Enter your device storage passphrase (10+ characters).') || '';
+  const setupOrUnlock = async () => {
+    const pass = askPassphrase(); if (!pass) return;
+    try { if (secureReady) await unlockSecureStorage(pass); else { const confirm = window.prompt('Confirm the new storage passphrase.'); if (confirm !== pass) throw new Error('Passphrases do not match.'); await setupSecureStorage(pass); setSecureReady(true); } setSecureUnlocked(true); setStorageMessage('Device storage is unlocked.'); } catch (error: any) { setStorageMessage(error.message || 'Unable to unlock device storage.'); }
+  };
+  const exportSecureBackup = async () => { const pass=askPassphrase(); if(!pass)return; try { setBackupPassphrase(pass); const blob=await exportLocalBackup(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`spendtrack-backup-${new Date().toISOString().slice(0,10)}.stbackup`; a.click(); URL.revokeObjectURL(url); setStorageMessage('Encrypted backup exported.'); } catch(error:any){setStorageMessage(error.message||'Backup export failed.');} finally {setBackupPassphrase(null);} };
+  const restoreSecureBackup = async (file: File) => { const pass=askPassphrase(); if(!pass)return; try { const preview=await previewLocalBackup(file,pass); if(!window.confirm(`Restore ${Object.values(preview.counts).reduce((a,b)=>a+Number(b),0)} records? Existing records will not be overwritten.`))return; const result=await restoreLocalBackup(file,pass); setStorageMessage(`Restore complete: ${result.imported} imported, ${result.skipped} skipped.`); } catch(error:any){setStorageMessage(error.message||'Backup restore failed.');} };
 
   const handleRevokeSession = async (sessionId: string) => {
     const success = await revokeSession(sessionId);
@@ -136,7 +146,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div>
               <h1 className="text-2xl font-black text-white tracking-tight">System Personalization</h1>
               <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Customize Theme Appearance, Command Layout, AI Personality, and Currency.
+                Customize your command layout, AI personality, security and currency.
               </p>
             </div>
           </div>
@@ -152,10 +162,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {/* 4 Section Tab Selector */}
       <div className="flex items-center gap-2 overflow-x-auto scrollbar-none bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 backdrop-blur-md">
         {[
-          { id: 'appearance', label: '1. Appearance', icon: Palette },
-          { id: 'homelayout', label: '2. Home Layout', icon: Sliders },
-          { id: 'aipersona', label: '3. AI Personality', icon: Bot },
-          { id: 'security', label: '4. Security & Data', icon: Lock },
+          { id: 'homelayout', label: '1. Home Layout', icon: Sliders },
+          { id: 'aipersona', label: '2. AI Personality', icon: Bot },
+          { id: 'security', label: '3. Security & Data', icon: Lock },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -185,94 +194,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Form Content */}
       <form onSubmit={handleSaveSettings} className="space-y-6">
-        {/* SECTION 1: Appearance */}
-        {activeTab === 'appearance' && (
-          <GlassCard padding="p-6">
-            <h3 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Palette className="w-4.5 h-4.5 text-emerald-400" />
-              Appearance & Theme Palette
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Theme Mode
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: 'light', name: 'Light', icon: Sun },
-                    { id: 'dark', name: 'Dark', icon: Moon },
-                    { id: 'system', name: 'System', icon: Globe },
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    const isSelected = themeMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => onChangeThemeMode?.(m.id as any)}
-                        className={`p-3 rounded-2xl border text-center flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
-                          isSelected
-                            ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-extrabold'
-                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4" />
-                        <span className="text-xs">{m.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Theme Preset Accent
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'midnight', name: 'Midnight', color: '#070B14' },
-                    { id: 'emerald', name: 'Emerald', color: '#064E3B' },
-                    { id: 'sapphire', name: 'Sapphire', color: '#0F172A' },
-                    { id: 'graphite', name: 'Graphite', color: '#18181B' },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTheme(t.id as any)}
-                      className={`p-2.5 rounded-2xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
-                        theme === t.id
-                          ? 'border-emerald-500 bg-emerald-500/10 text-slate-900 dark:text-white font-bold'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <div className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-white/20 shrink-0" style={{ backgroundColor: t.color }} />
-                      <span className="text-xs">{t.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Primary Currency
-                </label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="INR">₹ INR (Indian Rupee)</option>
-                  <option value="USD">$ USD (US Dollar)</option>
-                  <option value="EUR">€ EUR (Euro)</option>
-                  <option value="GBP">£ GBP (British Pound)</option>
-                </select>
-              </div>
-            </div>
-          </GlassCard>
-        )}
-
-        {/* SECTION 2: Home Layout */}
+        <GlassCard padding="p-6">
+          <label className="block text-xs font-bold text-slate-300 mb-2">Primary Currency</label>
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-full px-4 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="INR">₹ INR (Indian Rupee)</option>
+            <option value="USD">$ USD (US Dollar)</option>
+            <option value="EUR">€ EUR (Euro)</option>
+            <option value="GBP">£ GBP (British Pound)</option>
+          </select>
+        </GlassCard>
+        {/* SECTION 1: Home Layout */}
         {activeTab === 'homelayout' && (
           <GlassCard padding="p-6">
             <h3 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
@@ -431,6 +362,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     })}
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-3 pt-4 border-t border-white/10">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Device-local financial storage</h4>
+                    <p className="text-[11px] text-slate-400 mt-1">Records stay on this device. A passphrase protects the local encryption key; forgetting it can make records unrecoverable.</p>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-1 rounded-full border ${secureUnlocked ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' : 'text-amber-300 border-amber-500/30 bg-amber-500/10'}`}>{secureUnlocked ? 'Unlocked' : secureReady ? 'Locked' : 'Not configured'}</span>
+                </div>
+                {storageMessage && <div className="p-3 rounded-xl bg-slate-900/60 border border-white/10 text-xs text-slate-300">{storageMessage}</div>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button type="button" onClick={setupOrUnlock} className="p-3 rounded-xl bg-slate-900/80 border border-emerald-500/20 text-left text-xs font-bold text-emerald-300">{secureReady ? 'Unlock device storage' : 'Set up device storage'}</button>
+                  <button type="button" onClick={() => { lockSecureStorage(); setSecureUnlocked(false); setStorageMessage('Device storage locked.'); }} className="p-3 rounded-xl bg-slate-900/80 border border-rose-500/20 text-left text-xs font-bold text-rose-300">Lock storage</button>
+                  {isLocalFirstMode() ? <div className="sm:col-span-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">Encrypted backup export and restore are disabled in this preview until receipt attachments and Vault records are packaged with verified integrity.</div> : <><button type="button" onClick={exportSecureBackup} className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/20 text-left text-xs font-bold text-cyan-300">Export encrypted backup</button><label className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/20 text-left text-xs font-bold text-cyan-300 cursor-pointer">Restore encrypted backup<input type="file" accept=".stbackup,application/octet-stream" className="hidden" onChange={e => { const file=e.target.files?.[0]; if(file) void restoreSecureBackup(file); e.currentTarget.value=''; }} /></label></>}
+                </div>
               </div>
 
               {/* Mobile Device Storage Export & Import Section */}

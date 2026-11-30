@@ -119,8 +119,8 @@ export const SavingsPage: React.FC<any> = () => {
               <span className="font-extrabold block text-white text-sm mb-0.5">AI Emergency Fund Recommendation</span>
               <span>
                 {emergencyMonths >= 6
-                  ? `Your emergency fund is fully funded (${emergencyMonths} months). You can safely redirect additional monthly savings into equity index SIPs.`
-                  : `Your emergency cushion covers ${emergencyMonths} months. Increasing monthly RD contribution by ₹3,500 will reach full 6-month buffer by November 2026.`}
+                  ? `Your emergency fund is fully funded (${emergencyMonths} months). Review your goals before changing contributions.`
+                  : `Your emergency cushion covers ${emergencyMonths} months. Add verified income, expenses, and goals before choosing a contribution amount.`}
               </span>
             </div>
           </div>

@@ -1,48 +1,35 @@
 /**
  * SpendTrack AI Theme Utility
- * Manages Light, Dark, System, and pitch-black AMOLED themes with localStorage persistence.
+ * Dark-only theme utility with backward-compatible preference migration.
  */
 
-export type ThemeMode = 'light' | 'dark' | 'system' | 'amoled';
+export type ThemeMode = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'spendtrack_theme_mode';
 
 export function getStoredThemeMode(): ThemeMode {
-  if (typeof window === 'undefined') return 'system';
+  if (typeof window === 'undefined') return 'dark';
   try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored && ['light', 'dark', 'system', 'amoled'].includes(stored)) {
-      return stored as ThemeMode;
-    }
+    const stored = localStorage.getItem(THEME_STORAGE_KEY) || localStorage.getItem('trackpay_theme');
+    // Migrate every legacy appearance choice without touching unrelated storage.
+    if (stored !== 'dark') localStorage.setItem(THEME_STORAGE_KEY, 'dark');
   } catch (err) {
     console.warn('Failed to read theme mode from localStorage:', err);
   }
-  return 'system';
+  return 'dark';
 }
 
-export function applyThemeMode(mode: ThemeMode): void {
+export function applyThemeMode(_mode: ThemeMode = 'dark'): void {
   if (typeof window === 'undefined') return;
 
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, mode);
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
   } catch (err) {
     console.warn('Failed to save theme mode to localStorage:', err);
   }
 
   const root = document.documentElement;
-  root.classList.remove('dark', 'amoled');
-
-  if (mode === 'amoled') {
-    root.classList.add('dark', 'amoled');
-  } else if (mode === 'dark') {
-    root.classList.add('dark');
-  } else if (mode === 'light') {
-    root.classList.remove('dark', 'amoled');
-  } else {
-    // System preference
-    const isSystemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (isSystemDark) {
-      root.classList.add('dark');
-    }
-  }
+  root.classList.add('dark');
+  root.classList.remove('amoled');
+  root.dataset.theme = 'dark';
 }

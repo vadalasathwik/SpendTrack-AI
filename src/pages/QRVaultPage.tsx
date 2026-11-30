@@ -117,7 +117,7 @@ export const QRVaultPage: React.FC = () => {
     <div className="space-y-6 pb-28 max-w-[1440px] mx-auto animate-in fade-in duration-300">
       
       {/* APPLE WALLET HERO HEADER */}
-      <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-slate-900/90 to-slate-950 border border-slate-800 p-6 rounded-[32px] shadow-2xl overflow-hidden">
+      <div className="theme-card relative flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-cyan-500/10 via-transparent to-purple-500/10 border border-cyan-500/30 p-6 rounded-[32px] shadow-2xl overflow-hidden">
         <div className="absolute top-0 right-1/3 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="space-y-1.5 z-10">
@@ -126,12 +126,12 @@ export const QRVaultPage: React.FC = () => {
             <span>100% Offline & AES-GCM Encrypted IndexedDB</span>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2.5">
+          <h1 className="text-2xl sm:text-3xl font-black text-[var(--text-primary)] tracking-tight flex items-center gap-2.5">
             <QrCode className="w-8 h-8 text-emerald-400" />
             <span>SpendTrack AI QR Vault</span>
           </h1>
 
-          <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-xl">
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium max-w-xl">
             Store unlimited QR codes & UPI passes styled like Apple Wallet. Zero internet requests after saving.
           </p>
         </div>

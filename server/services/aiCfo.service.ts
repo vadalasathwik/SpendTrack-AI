@@ -1,6 +1,6 @@
-import { GoogleGenAI } from '@google/genai';
 import { prisma } from '../db/prisma.js';
 import { getCfoCashflow, CfoCashflowSummary } from './cfoCashflow.service.js';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getGeminiApiKey } from './geminiProvider.js';
 
 export interface FinancialHealthResult {
   healthScore: number;
@@ -227,7 +227,7 @@ async function generateInsightsWithGemini(
       : `Discretionary liquidity is constrained. Avoid new non-essential debt.`,
   ];
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = getGeminiApiKey();
   if (!apiKey) return fallbackInsights;
 
   try {
@@ -235,25 +235,17 @@ async function generateInsightsWithGemini(
 Income: ₹${cashflow.income}, Free Cash: ₹${cashflow.freeCash}, Score: ${healthScore}/100, Saving Rate: ${savingRate}%, EMI Ratio: ${emiRatio}%.
 Return JSON array of strings: ["point 1", "point 2", "point 3"].`;
 
-    const restUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
-    const restRes = await fetch(restUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-      }),
+    const response = await generateGeminiContent({
+      model: GEMINI_TEXT_MODEL,
+      contents: [{ parts: [{ text: prompt }] }],
+      config: { temperature: 0.2, responseMimeType: 'application/json' },
     });
-
-    if (restRes.ok) {
-      const data: any = await restRes.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (rawText) {
-        const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
-        const parsed = JSON.parse(cleanedText);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((s: any) => String(s));
-        }
+    const rawText = response?.text;
+    if (rawText) {
+      const cleanedText = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleanedText);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((s: any) => String(s));
       }
     }
   } catch (err) {

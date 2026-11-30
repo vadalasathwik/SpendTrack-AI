@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getInsuranceVault(userId: string) {
   const policies = await prisma.insurancePolicy.findMany({
@@ -39,8 +38,8 @@ Total Policies: ${policies.length}, Total Coverage: ₹${totalCoverage}, Annual 
 Policies: ${JSON.stringify(policies.map((p) => ({ title: p.title, type: p.type, coverage: p.coverageAmount, renewal: p.renewalDate })))}.
 
 Provide a 2-sentence coverage check and renewal optimization advice.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

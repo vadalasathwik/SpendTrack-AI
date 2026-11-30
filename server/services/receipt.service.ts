@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_VISION_MODEL, generateGeminiContent } from './geminiProvider.js';
 
 export interface ExtractedReceiptItem {
   name: string;
@@ -21,33 +21,32 @@ export interface ExtractedReceiptResult {
   gst: number | null;
   tax: number | null;
   taxAmount: number;
-  category: string;
+  subtotal: number | null;
+  discount: number | null;
+  taxableAmount: number | null;
+  cgst: number | null;
+  sgst: number | null;
+  igst: number | null;
+  vat: number | null;
+  salesTax: number | null;
+  totalTax: number | null;
+  additionalCharges: number | null;
+  roundingAdjustment: number | null;
+  grandTotal: number | null;
+  reconciliation: {
+    lineItemsSubtotal: number | null;
+    calculatedGrandTotal: number | null;
+    difference: number | null;
+    status: 'MATCH' | 'MISMATCH' | 'INSUFFICIENT_DATA';
+  };
+  category: string | null;
   title: string;
-  currency: string;
+  currency: string | null;
   items: ExtractedReceiptItem[];
   lineItems: ExtractedReceiptItem[];
   confidences: Record<string, 'High' | 'Medium' | 'Low'>;
 }
 
-let aiClient: GoogleGenAI | null = null;
-
-function getAiClient(): GoogleGenAI {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error('GEMINI_API_KEY environment variable is missing.');
-    }
-    aiClient = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return aiClient;
-}
 
 const RECEIPT_SYSTEM_INSTRUCTION = `You are a specialized AI receipt OCR parsing system.
 Your ONLY function is to extract structured receipt data from the provided image and return valid JSON.
@@ -57,7 +56,19 @@ RULES:
 2. Return ONLY a single raw JSON object matching this EXACT schema:
 {
   "merchant": "Merchant or Store Name",
-  "amount": 0.00,
+  "grandTotal": 0.00,
+  "subtotal": 0.00,
+  "discount": 0.00,
+  "taxableAmount": 0.00,
+  "cgst": 0.00,
+  "sgst": 0.00,
+  "igst": 0.00,
+  "vat": 0.00,
+  "salesTax": 0.00,
+  "totalTax": 0.00,
+  "additionalCharges": 0.00,
+  "roundingAdjustment": 0.00,
+  "currency": "INR",
   "date": "YYYY-MM-DD",
   "paymentMethod": "Credit Card | UPI | Cash | NetBanking | Debit Card",
   "invoiceNumber": "INV-12345",
@@ -73,13 +84,21 @@ RULES:
     }
   ]
 }
-3. For lineItems, "amount" represents the TOTAL line item amount (quantity × pricePerUnit), NOT the unit price. "pricePerUnit" represents the unit price.
-4. Missing values should be null. Never fabricate values. Format date as YYYY-MM-DD.`;
+3. "grandTotal" is the final amount payable, normally printed next to TOTAL/GRAND TOTAL/AMOUNT PAYABLE. Never use a subtotal as grandTotal. The legacy "amount" field must not be returned.
+4. For lineItems, "amount" represents the TOTAL line item amount (quantity × pricePerUnit), NOT the unit price. "pricePerUnit" represents the unit price.
+5. Missing values should be null. Never fabricate values. Format date as YYYY-MM-DD.`;
 
 /**
  * Normalizes raw JSON response from Gemini Vision into standard ExtractedReceiptResult
  */
 export function normalizeExpense(data: any): ExtractedReceiptResult {
+  const numeric = (value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value * 100) / 100;
+    if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value.replace(/[^\d.-]/g, '')))) {
+      return Math.round(Number(value.replace(/[^\d.-]/g, '')) * 100) / 100;
+    }
+    return null;
+  };
   const merchant =
     typeof data?.merchant === 'string' && data.merchant.trim()
       ? data.merchant.trim()
@@ -99,38 +118,27 @@ export function normalizeExpense(data: any): ExtractedReceiptResult {
     date = new Date(rawDate).toISOString().split('T')[0];
   }
 
-  const purchaseDate = date || new Date().toISOString().split('T')[0];
+  const purchaseDate = date || '';
 
-  const rawAmount = data?.amount ?? data?.total ?? data?.totalAmount;
-  const amount =
-    typeof rawAmount === 'number' && !isNaN(rawAmount)
-      ? rawAmount
-      : rawAmount && !isNaN(Number(rawAmount))
-      ? Number(rawAmount)
-      : null;
-
-  const rawGst = data?.gst ?? data?.taxAmount ?? data?.tax;
-  const gst =
-    typeof rawGst === 'number' && !isNaN(rawGst)
-      ? rawGst
-      : rawGst && !isNaN(Number(rawGst))
-      ? Number(rawGst)
-      : null;
-
-  const rawTax = data?.tax ?? data?.taxAmount ?? data?.gst;
-  const tax =
-    typeof rawTax === 'number' && !isNaN(rawTax)
-      ? rawTax
-      : rawTax && !isNaN(Number(rawTax))
-      ? Number(rawTax)
-      : null;
-
-  const taxAmount = tax ?? gst ?? 0;
+  const subtotal = numeric(data?.subtotal ?? data?.subTotal);
+  const discount = numeric(data?.discount ?? data?.discountAmount);
+  const taxableAmount = numeric(data?.taxableAmount ?? data?.taxable);
+  const cgst = numeric(data?.cgst);
+  const sgst = numeric(data?.sgst);
+  const igst = numeric(data?.igst);
+  const vat = numeric(data?.vat);
+  const salesTax = numeric(data?.salesTax ?? data?.sales_tax);
+  const explicitTotalTax = numeric(data?.totalTax ?? data?.taxAmount ?? data?.gst ?? data?.tax);
+  const totalTax = explicitTotalTax ?? [cgst, sgst, igst, vat, salesTax].reduce<number | null>((sum, value) => sum === null && value === null ? null : (sum || 0) + (value || 0), null);
+  const additionalCharges = numeric(data?.additionalCharges ?? data?.charges ?? data?.serviceCharge);
+  const roundingAdjustment = numeric(data?.roundingAdjustment ?? data?.rounding);
+  const explicitGrandTotal = numeric(data?.grandTotal ?? data?.payableAmount ?? data?.total ?? data?.totalAmount);
+  const legacyAmount = numeric(data?.amount);
 
   const currency =
     typeof data?.currency === 'string' && data.currency.trim()
       ? data.currency.trim()
-      : 'INR';
+      : null;
   const invoiceNumber =
     typeof data?.invoiceNumber === 'string' && data.invoiceNumber.trim()
       ? data.invoiceNumber.trim()
@@ -143,7 +151,7 @@ export function normalizeExpense(data: any): ExtractedReceiptResult {
   const category =
     typeof data?.category === 'string' && data.category.trim()
       ? data.category.trim()
-      : 'Groceries';
+      : null;
 
   const lineItems: ExtractedReceiptItem[] = [];
   const rawItems = Array.isArray(data?.lineItems)
@@ -199,14 +207,37 @@ export function normalizeExpense(data: any): ExtractedReceiptResult {
     }
   }
 
-  if (lineItems.length === 0 && amount !== null) {
+  const lineItemsSubtotal = lineItems.length > 0
+    ? Math.round(lineItems.reduce((sum, item) => sum + (item.amount || 0), 0) * 100) / 100
+    : null;
+  const grandTotal = explicitGrandTotal ?? (subtotal === null ? legacyAmount : null);
+  const calculatedGrandTotal = subtotal !== null
+    ? Math.round((subtotal - (discount || 0) + (totalTax || 0) + (additionalCharges || 0) + (roundingAdjustment || 0)) * 100) / 100
+    : null;
+  const difference = grandTotal !== null && calculatedGrandTotal !== null
+    ? Math.round((grandTotal - calculatedGrandTotal) * 100) / 100
+    : null;
+  const reconciliation = {
+    lineItemsSubtotal,
+    calculatedGrandTotal,
+    difference,
+    status: grandTotal === null || calculatedGrandTotal === null
+      ? 'INSUFFICIENT_DATA' as const
+      : Math.abs(difference || 0) <= 0.02 ? 'MATCH' as const : 'MISMATCH' as const,
+  };
+  const amount = grandTotal;
+  const gst = totalTax;
+  const tax = totalTax;
+  const taxAmount = totalTax ?? 0;
+
+  if (lineItems.length === 0 && grandTotal !== null) {
     lineItems.push({
       name: title,
-      price: amount,
-      pricePerUnit: amount,
+      price: grandTotal,
+      pricePerUnit: grandTotal,
       quantity: 1,
-      amount,
-      totalPrice: amount,
+      amount: grandTotal,
+      totalPrice: grandTotal,
     });
   }
 
@@ -214,10 +245,10 @@ export function normalizeExpense(data: any): ExtractedReceiptResult {
 
   const confidences: Record<string, 'High' | 'Medium' | 'Low'> = {
     merchant: merchant !== null ? 'High' : 'Low',
-    amount: amount !== null ? 'High' : 'Low',
+    amount: grandTotal !== null && (reconciliation.status === 'MATCH' || subtotal === null) ? 'High' : grandTotal !== null ? 'Medium' : 'Low',
     purchaseDate: date !== null ? 'High' : 'Low',
-    category: category ? 'High' : 'Medium',
-    taxAmount: tax !== null || gst !== null ? 'High' : 'Low',
+    category: category ? 'High' : 'Low',
+    taxAmount: totalTax !== null ? 'High' : 'Low',
     invoiceNumber: invoiceNumber !== null ? 'High' : 'Low',
     paymentMethod: paymentMethod !== null ? 'High' : 'Medium',
   };
@@ -232,6 +263,19 @@ export function normalizeExpense(data: any): ExtractedReceiptResult {
     gst,
     tax,
     taxAmount,
+    subtotal,
+    discount,
+    taxableAmount,
+    cgst,
+    sgst,
+    igst,
+    vat,
+    salesTax,
+    totalTax,
+    additionalCharges,
+    roundingAdjustment,
+    grandTotal,
+    reconciliation,
     category,
     title,
     currency,
@@ -240,9 +284,6 @@ export function normalizeExpense(data: any): ExtractedReceiptResult {
     confidences,
   };
 }
-
-export const GEMINI_VISION_MODEL =
-  process.env.GEMINI_VISION_MODEL || 'gemini-3.6-flash';
 
 /**
  * Extracts receipt data from image using configured Gemini Vision model
@@ -279,8 +320,7 @@ export async function extractReceipt(
   let errorType: 'TIMEOUT' | 'UNAVAILABLE' | 'INVALID' | null = null;
 
   try {
-    const ai = getAiClient();
-    const sdkPromise = ai.models.generateContent({
+    const response = await generateGeminiContent({
       model: GEMINI_VISION_MODEL,
       contents: [
         {
@@ -300,18 +340,10 @@ export async function extractReceipt(
         temperature: 0.1,
         responseMimeType: 'application/json',
       },
-    });
-
-    let timeoutId: NodeJS.Timeout;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error('RECEIPT_AI_TIMEOUT')), 20000);
-    });
-
-    const response = await Promise.race([sdkPromise, timeoutPromise]);
-    clearTimeout(timeoutId!);
+    }, { timeoutMs: 20_000, maxAttempts: 3 });
     rawText = response.text || null;
   } catch (sdkError: any) {
-    if (sdkError?.message === 'RECEIPT_AI_TIMEOUT') {
+    if (sdkError?.kind === 'TIMEOUT' || sdkError?.message === 'RECEIPT_AI_TIMEOUT') {
       errorType = 'TIMEOUT';
     } else {
       errorType = 'UNAVAILABLE';
@@ -324,7 +356,7 @@ export async function extractReceipt(
     const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     try {
-      const restUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${apiKey}`;
+      const restUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent`;
       const requestPayload = {
         contents: [
           {
@@ -347,7 +379,7 @@ export async function extractReceipt(
 
       const restRes = await fetch(restUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify(requestPayload),
         signal: controller.signal,
       });
@@ -387,12 +419,29 @@ export async function extractReceipt(
       .replace(/\s*```$/i, '')
       .trim();
 
-    const parsed = JSON.parse(cleanedJsonText);
+    const objectStart = cleanedJsonText.indexOf('{');
+    const objectEnd = cleanedJsonText.lastIndexOf('}');
+    const arrayStart = cleanedJsonText.indexOf('[');
+    const arrayEnd = cleanedJsonText.lastIndexOf(']');
+    const jsonStart = objectStart >= 0 ? objectStart : arrayStart;
+    const jsonEnd = objectEnd > objectStart ? objectEnd : arrayEnd;
+    if (jsonStart < 0 || jsonEnd <= jsonStart) {
+      throw new Error('RECEIPT_AI_INVALID_RESPONSE');
+    }
+    const parsedValue = JSON.parse(cleanedJsonText.slice(jsonStart, jsonEnd + 1));
+    const parsed = Array.isArray(parsedValue) ? parsedValue[0] : parsedValue;
+    if (!parsed || typeof parsed !== 'object') throw new Error('RECEIPT_AI_INVALID_RESPONSE');
     const result = normalizeExpense(parsed);
+    if (!result.merchant && result.amount === null && result.items.length === 0) {
+      throw new Error('RECEIPT_AI_INVALID_RESPONSE');
+    }
     console.log('OCR completed successfully');
     return result;
   } catch (parseErr) {
     console.log('OCR unavailable');
+    if (parseErr instanceof Error && parseErr.message === 'RECEIPT_AI_INVALID_RESPONSE') {
+      throw parseErr;
+    }
     throw new Error('RECEIPT_AI_UNAVAILABLE');
   }
 }

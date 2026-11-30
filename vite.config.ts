@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
           short_name: "SpendTrack",
           description: "SpendTrack AI — Smart Personal Finance & Payment Companion",
           theme_color: "#0F172A",
-          background_color: "#000000",
+          background_color: "#0F172A",
           display: "standalone",
           orientation: "portrait",
           start_url: "/",
@@ -94,7 +94,7 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 5173,
       strictPort: true,
-      hmr: {
+      hmr: mode === "test" ? false : {
         host: "localhost",
         port: 24678
       }

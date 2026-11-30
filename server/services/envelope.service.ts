@@ -300,6 +300,10 @@ export const createSpendingRule = async (
   data: { keyword: string; category?: string; accountId?: string; tag?: string; envelope?: string }
 ) => {
   const dbUserId = await getDbUserId(userId);
+  if (data.accountId) {
+    const account = await prisma.bankAccount.findFirst({ where: { id: data.accountId, userId: dbUserId } });
+    if (!account) throw new Error("Account not found");
+  }
   return prisma.transactionRule.create({
     data: {
       userId: dbUserId,

@@ -7,4 +7,49 @@ coverage/
 .env*
 !.env.example
 
+# Browser automation output and temporary authentication state
+test-results/
+playwright-report/
+playwright/.cache/
+playwright/.auth/
+storage-state*.json
+auth-state*.json
+*.trace.zip
+*.har
+*.webm
+
+# Local databases, exports, and backup artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.backup
+*.bak
+backups/
+local-backups/
+server/data/workspaces.json
+
+# Generated reports and temporary files
+.nyc_output/
+tmp/
+temp/
+*.tmp
+
 /generated/prisma
+
+# Generated theme comparison captures (approved final Dark captures are explicitly tracked).
+docs/assets/theme/*.png
+docs/assets/theme/comparisons/
+docs/assets/theme/final-ui/*light*.png
+docs/assets/theme/final-ui/webkit-tablet-dark-dashboard.png
+!docs/assets/theme/final-ui/chromium-dark-*.png
+!docs/assets/theme/final-ui/chromium-mobile-dark-*.png
+!docs/assets/theme/final-ui/chromium-tablet-dark-dashboard.png
+!docs/assets/theme/final-ui/chromium-ai-cfo-*.png
+!docs/assets/theme/final-ui/chromium-mobile-ai-cfo-*.png
+!docs/assets/theme/final-ui/webkit-dark-*.png
+!docs/assets/theme/final-ui/webkit-mobile-dark-*.png
+!docs/assets/theme/final-ui/webkit-ai-cfo-*.png
+!docs/assets/theme/final-ui/webkit-mobile-ai-cfo-*.png
+!docs/assets/theme/final-ui/comparison-*.png

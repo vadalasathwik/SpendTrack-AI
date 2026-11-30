@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useCallback, useState, useEffect } from 'react';
 import {
   Home,
   Receipt,
@@ -35,7 +35,7 @@ import {
 } from './data/defaults.js';
 import { getDateRangeFromPreset } from './utils/dateRanges.js';
 import { calculateMonthlyItemIntelligence, sanitizeErrorMessage, findMatchingRecurringBill } from './utils/calculations.js';
-import { SpendTrackApi } from './services/api.js';
+import { SpendTrackApi, isLocalFirstMode } from './services/api.js';
 import {
   signInWithGoogle,
   signOutApp,
@@ -53,31 +53,33 @@ import { SpendTrackLogo } from './components/TrackPayLogo.js';
 import { SplashScreen } from './components/SplashScreen.js';
 import { SyncStatusBadge } from './components/SyncStatusBadge.js';
 import { DateRangePicker } from './components/DateRangePicker.js';
-import { AddExpenseModal } from './components/AddExpenseModal.js';
+const AddExpenseModal = lazy(() => import('./components/AddExpenseModal.js').then(m => ({ default: m.AddExpenseModal })));
 import { MobileMoreDrawer } from './components/MobileMoreDrawer.js';
 import { ProvisioningProgressModal } from './components/ProvisioningProgressModal.js';
-import { ReceiptScannerModal } from './components/ReceiptScannerModal.js';
+const ReceiptScannerModal = lazy(() => import('./components/ReceiptScannerModal.js').then(m => ({ default: m.ReceiptScannerModal })));
 import { PWAInstallPrompt } from './components/PWAInstallPrompt.js';
-import { NotificationDrawer } from './components/NotificationDrawer.js';
-import { ConsumeQuantityModal } from './components/ConsumeQuantityModal.js';
-import { BudgetOnboardingModal } from './components/BudgetOnboardingModal.js';
+const NotificationDrawer = lazy(() => import('./components/NotificationDrawer.js').then(m => ({ default: m.NotificationDrawer })));
+const ConsumeQuantityModal = lazy(() => import('./components/ConsumeQuantityModal.js').then(m => ({ default: m.ConsumeQuantityModal })));
+const BudgetOnboardingModal = lazy(() => import('./components/BudgetOnboardingModal.js').then(m => ({ default: m.BudgetOnboardingModal })));
 import { QuickAddFAB } from './components/QuickAddFAB.js';
 import { ProfileSheet } from './components/ProfileSheet.js';
-import { GlobalSearchModal } from './components/GlobalSearchModal.js';
-import { FloatingAiCopilot } from './components/FloatingAiCopilot.js';
-import { FinanceOnboardingWizard } from './components/FinanceOnboardingWizard.js';
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal.js').then(m => ({ default: m.GlobalSearchModal })));
+const FloatingAiCopilot = lazy(() => import('./components/FloatingAiCopilot.js').then(m => ({ default: m.FloatingAiCopilot })));
+const FinanceOnboardingWizard = lazy(() => import('./components/FinanceOnboardingWizard.js').then(m => ({ default: m.FinanceOnboardingWizard })));
 import { HeaderLogo } from './components/ui/HeaderLogo.js';
 import { SearchTrigger } from './components/ui/SearchTrigger.js';
 import { MenuTrigger } from './components/ui/MenuTrigger.js';
-import { MonthSelectorPill } from './components/ui/MonthSelectorPill.js';
 import { FloatingDock } from './components/ui/FloatingDock.js';
 import { BottomSheet } from './components/ui/BottomSheet.js';
 import { ToastProvider, useToast } from './context/ToastContext.js';
 import { ToastContainer } from './components/ui/ToastContainer.js';
-import { AddIncomeModal } from './components/AddIncomeModal.js';
+const AddIncomeModal = lazy(() => import('./components/AddIncomeModal.js').then(m => ({ default: m.AddIncomeModal })));
 import { ConflictResolutionModal } from './components/ConflictResolutionModal.js';
 import { offlineSyncManager } from './services/offlineSyncManager.js';
 import { getCachedItems, saveAllCachedItems, OfflineMutation } from './services/offlineStore.js';
+import { setQRVaultUser } from './services/qrVaultStore.js';
+import { lockSecureStorage } from './services/secureStorageKeyManager.js';
+import { clearLocalCfoDrafts } from './services/localCfoDrafts.js';
 import { getStoredThemeMode, applyThemeMode } from './utils/theme.js';
 import { OfflineBanner, SyncSuccessToast } from './components/ui/ErrorUI.js';
 import { OfflineFallbackPage } from './pages/OfflineFallbackPage.js';
@@ -85,47 +87,48 @@ import { EmptyWorkspace } from './components/ui/EmptyWorkspace.js';
 
 
 // Pages
-import { DashboardPage } from './pages/DashboardPage.js';
-import { ExpensesPage } from './pages/ExpensesPage.js';
-import { MonthlyItemsPage } from './pages/MonthlyItemsPage.js';
-import { ItemsAnalyticsPage } from './pages/ItemsAnalyticsPage.js';
-import { AnalyticsPage } from './pages/AnalyticsPage.js';
-import { RecurringPage } from './pages/RecurringPage.js';
-import { SettingsPage } from './pages/SettingsPage.js';
-import { CategoriesPage } from './pages/CategoriesPage.js';
-import { AIAssistantPage } from './pages/AIAssistantPage.js';
+const DashboardPage = lazy(() => import('./pages/DashboardPage.js').then(m => ({ default: m.DashboardPage })));
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage.js').then(m => ({ default: m.ExpensesPage })));
+const MonthlyItemsPage = lazy(() => import('./pages/MonthlyItemsPage.js').then(m => ({ default: m.MonthlyItemsPage })));
+const ItemsAnalyticsPage = lazy(() => import('./pages/ItemsAnalyticsPage.js').then(m => ({ default: m.ItemsAnalyticsPage })));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage.js').then(m => ({ default: m.AnalyticsPage })));
+const RecurringPage = lazy(() => import('./pages/RecurringPage.js').then(m => ({ default: m.RecurringPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.js').then(m => ({ default: m.SettingsPage })));
+const CategoriesPage = lazy(() => import('./pages/CategoriesPage.js').then(m => ({ default: m.CategoriesPage })));
+const AIAssistantPage = lazy(() => import('./pages/AIAssistantPage.js').then(m => ({ default: m.AIAssistantPage })));
 import { WelcomePage } from './pages/WelcomePage.js';
-import { BudgetAIPage } from './pages/BudgetAIPage.js';
-import { BudgetDashboardPage } from './pages/BudgetDashboardPage.js';
-import { ReceiptScannerPage } from './pages/ReceiptScannerPage.js';
+const BudgetAIPage = lazy(() => import('./pages/BudgetAIPage.js').then(m => ({ default: m.BudgetAIPage })));
+const BudgetDashboardPage = lazy(() => import('./pages/BudgetDashboardPage.js').then(m => ({ default: m.BudgetDashboardPage })));
+const ReceiptScannerPage = lazy(() => import('./pages/ReceiptScannerPage.js').then(m => ({ default: m.ReceiptScannerPage })));
 import { Routes, Route } from 'react-router-dom';
 import { PrivacyPolicy } from "./pages/PrivacyPolicy.js";
 import { Terms } from "./pages/Terms.js";
-import { FamilyWorkspacePage } from './pages/FamilyWorkspacePage.js';
-import { FinancialNotebookPage } from './pages/FinancialNotebookPage.js';
-import { MonthlyPlannerPage } from './pages/MonthlyPlannerPage.js';
-import { WealthAllocationPage } from './pages/WealthAllocationPage.js';
-import { EmisPage } from './pages/EmisPage.js';
-import { InvestmentsPage } from './pages/InvestmentsPage.js';
-import { SavingsPage } from './pages/SavingsPage.js';
-import { FinanceHomePage } from './pages/FinanceHomePage.js';
-import { NotificationCenterPage } from './pages/NotificationCenterPage.js';
-import { FinanceHealthPage } from './pages/FinanceHealthPage.js';
-import { NetWorthPage } from './pages/NetWorthPage.js';
-import { GoalForecastPage } from './pages/GoalForecastPage.js';
-import { AiCfoPage } from './pages/AiCfoPage.js';
-import { FinancialInboxPage } from './pages/FinancialInboxPage.js';
-import { PortfolioPage } from './pages/PortfolioPage.js';
-import { GoldWorkspacePage } from './pages/GoldWorkspacePage.js';
-import { InsuranceVaultPage } from './pages/InsuranceVaultPage.js';
-import { DocumentVaultPage } from './pages/DocumentVaultPage.js';
-import { SalaryIntelligencePage } from './pages/SalaryIntelligencePage.js';
-import { TaxDashboardPage } from './pages/TaxDashboardPage.js';
-import { AiExecutiveWorkspacePage } from './pages/AiExecutiveWorkspacePage.js';
-import { QRVaultPage } from './pages/QRVaultPage.js';
-import { WalletPage } from './pages/WalletPage.js';
-import { ReceiptVaultPage } from './pages/ReceiptVaultPage.js';
-import { ReceiptDetailPage } from './pages/ReceiptDetailPage.js';
+const FamilyWorkspacePage = lazy(() => import('./pages/FamilyWorkspacePage.js').then(m => ({ default: m.FamilyWorkspacePage })));
+const FinancialNotebookPage = lazy(() => import('./pages/FinancialNotebookPage.js').then(m => ({ default: m.FinancialNotebookPage })));
+const MonthlyPlannerPage = lazy(() => import('./pages/MonthlyPlannerPage.js').then(m => ({ default: m.MonthlyPlannerPage })));
+const WealthAllocationPage = lazy(() => import('./pages/WealthAllocationPage.js').then(m => ({ default: m.WealthAllocationPage })));
+const EmisPage = lazy(() => import('./pages/EmisPage.js').then(m => ({ default: m.EmisPage })));
+const InvestmentsPage = lazy(() => import('./pages/InvestmentsPage.js').then(m => ({ default: m.InvestmentsPage })));
+const SavingsPage = lazy(() => import('./pages/SavingsPage.js').then(m => ({ default: m.SavingsPage })));
+const FinanceHomePage = lazy(() => import('./pages/FinanceHomePage.js').then(m => ({ default: m.FinanceHomePage })));
+const NotificationCenterPage = lazy(() => import('./pages/NotificationCenterPage.js').then(m => ({ default: m.NotificationCenterPage })));
+const FinanceHealthPage = lazy(() => import('./pages/FinanceHealthPage.js').then(m => ({ default: m.FinanceHealthPage })));
+const NetWorthPage = lazy(() => import('./pages/NetWorthPage.js').then(m => ({ default: m.NetWorthPage })));
+const GoalForecastPage = lazy(() => import('./pages/GoalForecastPage.js').then(m => ({ default: m.GoalForecastPage })));
+const AiCfoPage = lazy(() => import('./pages/AiCfoPage.js').then(m => ({ default: m.AiCfoPage })));
+const FinancialInboxPage = lazy(() => import('./pages/FinancialInboxPage.js').then(m => ({ default: m.FinancialInboxPage })));
+const PortfolioPage = lazy(() => import('./pages/PortfolioPage.js').then(m => ({ default: m.PortfolioPage })));
+const GoldWorkspacePage = lazy(() => import('./pages/GoldWorkspacePage.js').then(m => ({ default: m.GoldWorkspacePage })));
+const InsuranceVaultPage = lazy(() => import('./pages/InsuranceVaultPage.js').then(m => ({ default: m.InsuranceVaultPage })));
+const DocumentVaultPage = lazy(() => import('./pages/DocumentVaultPage.js').then(m => ({ default: m.DocumentVaultPage })));
+const SalaryIntelligencePage = lazy(() => import('./pages/SalaryIntelligencePage.js').then(m => ({ default: m.SalaryIntelligencePage })));
+const TaxDashboardPage = lazy(() => import('./pages/TaxDashboardPage.js').then(m => ({ default: m.TaxDashboardPage })));
+const AiExecutiveWorkspacePage = lazy(() => import('./pages/AiExecutiveWorkspacePage.js').then(m => ({ default: m.AiExecutiveWorkspacePage })));
+const QRVaultPage = lazy(() => import('./pages/QRVaultPage.js').then(m => ({ default: m.QRVaultPage })));
+const WalletPage = lazy(() => import('./pages/WalletPage.js').then(m => ({ default: m.WalletPage })));
+const SecureVaultPage = lazy(() => import('./pages/SecureVaultPage.js').then(m => ({ default: m.SecureVaultPage })));
+const ReceiptVaultPage = lazy(() => import('./pages/ReceiptVaultPage.js').then(m => ({ default: m.ReceiptVaultPage })));
+const ReceiptDetailPage = lazy(() => import('./pages/ReceiptDetailPage.js').then(m => ({ default: m.ReceiptDetailPage })));
 
 
 const DATE_RANGE_STORAGE_KEY = 'spendtrack_date_range';
@@ -235,6 +238,13 @@ const getModuleTitle = (tab: string): string => {
   }
 };
 
+const LocalFirstUnavailable: React.FC<{ title: string }> = ({ title }) => (
+  <div className="max-w-xl mx-auto mt-10 p-6 rounded-3xl border border-amber-500/30 bg-amber-500/10 text-amber-100">
+    <h2 className="text-lg font-black">{title} is temporarily unavailable</h2>
+    <p className="mt-2 text-sm text-amber-200/80">This sensitive workflow is disabled in local-first preview until it is migrated to passphrase-protected device storage. Existing legacy records were preserved and not deleted.</p>
+  </div>
+);
+
 const getInitialDateRange = (): DateRange => {
   try {
     const stored = localStorage.getItem(DATE_RANGE_STORAGE_KEY);
@@ -279,6 +289,7 @@ export function App() {
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(null);
   const [lastSavedExpenseId, setLastSavedExpenseId] = useState<string | null>(null);
   const [isAddIncomeOpen, setIsAddIncomeOpen] = useState(false);
+  const [editingIncome, setEditingIncome] = useState<any | null>(null);
   const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickAddSheetOpen, setIsQuickAddSheetOpen] = useState(false);
@@ -327,6 +338,11 @@ export function App() {
       if (hash) {
         const targetTab = normalizeRoute(hash);
         setActiveTab(targetTab);
+      } else {
+        // A back navigation from a workspace hash lands on the canonical app
+        // entry. Treat that entry as Home instead of leaving the prior tab or
+        // the OAuth/login document visible.
+        setActiveTab('dashboard');
       }
     };
 
@@ -339,36 +355,18 @@ export function App() {
   }, []);
 
   // Theme State with Persistence
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
-    try {
-      const saved = localStorage.getItem('trackpay_theme');
-      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-    } catch (e) {}
+  const [theme] = useState<'dark'>(() => {
+    applyThemeMode(getStoredThemeMode());
     return 'dark';
   });
 
   useEffect(() => {
-    const root = document.documentElement;
-    try {
-      localStorage.setItem('trackpay_theme', theme);
-    } catch (e) {}
-
-    if (theme === 'system') {
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (systemDark) {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
-    } else if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    applyThemeMode(theme);
   }, [theme]);
 
   // Splash Screen State
   const [showSplash, setShowSplash] = useState(true);
+  const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
   // Auth & Workspace Provisioning State
   const [user, setUser] = useState<any>(null);
@@ -398,6 +396,7 @@ export function App() {
   // Data Store
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
+  const [openInvestmentForm, setOpenInvestmentForm] = useState(false);
   const [monthlyItems, setMonthlyItems] = useState<MonthlyItem[]>([]);
   const [consumptionLogs, setConsumptionLogs] = useState<ConsumptionLog[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
@@ -490,6 +489,29 @@ export function App() {
     return unsubscribe;
   }, []);
 
+  // Never expose/replay device-local financial data until it is scoped to the
+  // authenticated account. Legacy unowned records remain preserved but hidden.
+  useEffect(() => {
+    offlineSyncManager.setAuthenticatedUser(user?.id || null);
+    setQRVaultUser(user?.id || null);
+    // Clear rendered state before any account-scoped cache/API hydration to
+    // avoid a prior account's data flashing during an account switch.
+    setExpenses([]);
+    setIncomes([]);
+    setNotes([]);
+    setReminders([]);
+    if (!user?.id) return;
+    Promise.all([
+      getCachedItems<Expense>('expenses'), getCachedItems<any>('incomes'),
+      getCachedItems<any>('notes'), getCachedItems<any>('planner'),
+    ]).then(([cachedExp, cachedInc, cachedNotes, cachedPlanner]) => {
+      if (cachedExp.length) setExpenses(cachedExp);
+      if (cachedInc.length) setIncomes(cachedInc);
+      if (cachedNotes.length) setNotes(cachedNotes);
+      if (cachedPlanner.length) setReminders(cachedPlanner);
+    }).catch(() => {});
+  }, [user?.id]);
+
   const handleOpenAIWithQuestion = (question: string) => {
     setAiInitialQuestion(question);
     setActiveTab('ai');
@@ -535,6 +557,8 @@ export function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       clearAuthSession();
+      lockSecureStorage();
+      clearLocalCfoDrafts();
       setUser(null);
       setSyncStatus({ state: 'idle' });
     };
@@ -554,6 +578,8 @@ export function App() {
     setIsConsumeModalOpen(false);
 
     setUser(null);
+    lockSecureStorage();
+    clearLocalCfoDrafts();
     setExpenses([]);
     setRecurringExpenses([]);
     setMonthlyItems([]);
@@ -561,6 +587,10 @@ export function App() {
     setPersistedNotifications([]);
     setSyncStatus({ state: 'idle' });
     setActiveTab('dashboard');
+
+    // Replace the protected document entry so Back cannot reopen financial
+    // screens after an explicit logout.
+    try { window.history.replaceState(null, '', '/'); } catch {}
 
     await signOutApp();
   };
@@ -575,7 +605,8 @@ export function App() {
         const oauthUser = await handleOAuthHashCallback();
         if (oauthUser && isMounted) {
           setUser(oauthUser);
-          setActiveTab('dashboard');
+          handleSelectTab('dashboard', false);
+          try { window.history.replaceState(null, '', '/#home'); } catch {}
           setAuthLoading(false);
           return;
         }
@@ -584,6 +615,7 @@ export function App() {
         const token = await refreshAccessToken();
         if (token && isMounted) {
           setUser(getStoredUserProfile());
+          if (window.location.pathname === '/login') handleSelectTab('dashboard', false);
         } else if (isMounted) {
           setUser(null);
         }
@@ -653,7 +685,8 @@ export function App() {
     setSyncStatus({ state: 'syncing' });
 
     try {
-      const status = await SpendTrackApi.checkWorkspaceStatus();
+      const localFirst = isLocalFirstMode();
+      const status = localFirst ? { success: true, database: 'local' } : await SpendTrackApi.checkWorkspaceStatus();
       setWorkspaceStatus(status);
 
       const [
@@ -710,11 +743,15 @@ export function App() {
       setCashFlow(loadedCashFlow || { income: 0, expenses: 0, emi: 0, investments: 0, savings: 0, freeCash: 0, savingRate: 0, emiRatio: 0 });
       setUpcomingTimeline(loadedUpcoming || []);
 
-      // Cache to IndexedDB for offline access
-      saveAllCachedItems('expenses', loadedExpenses || []).catch(() => {});
-      saveAllCachedItems('incomes', loadedIncomes || []).catch(() => {});
-      saveAllCachedItems('notes', loadedNotes || []).catch(() => {});
-      saveAllCachedItems('planner', loadedReminders || []).catch(() => {});
+      // Local-first mode already reads the authoritative repository. The legacy
+      // cache is intentionally not populated from local records to avoid a
+      // second financial authority.
+      if (!localFirst) {
+        saveAllCachedItems('expenses', loadedExpenses || []).catch(() => {});
+        saveAllCachedItems('incomes', loadedIncomes || []).catch(() => {});
+        saveAllCachedItems('notes', loadedNotes || []).catch(() => {});
+        saveAllCachedItems('planner', loadedReminders || []).catch(() => {});
+      }
 
 
       const parsedSettings: UserSettings = {
@@ -731,17 +768,20 @@ export function App() {
         setIsOnboardingOpen(true);
       }
 
-      // Trigger auto expense generation for due recurring bills on workspace load
-      try {
-        const autoResult = await SpendTrackApi.generateDueRecurringExpenses();
-        if (autoResult && autoResult.createdExpenses && autoResult.createdExpenses.length > 0) {
-          setExpenses((prev) => [...autoResult.createdExpenses, ...prev]);
-          if (autoResult.updatedBills) {
-            setRecurringExpenses(autoResult.updatedBills);
+      // Server-side recurring generation is disabled in local-first mode;
+      // scheduled bills never become paid expenses automatically here.
+      if (!localFirst) {
+        try {
+          const autoResult = await SpendTrackApi.generateDueRecurringExpenses();
+          if (autoResult && autoResult.createdExpenses && autoResult.createdExpenses.length > 0) {
+            setExpenses((prev) => [...autoResult.createdExpenses, ...prev]);
+            if (autoResult.updatedBills) {
+              setRecurringExpenses(autoResult.updatedBills);
+            }
           }
+        } catch (autoErr) {
+          console.warn('Auto recurring generation notice:', autoErr);
         }
-      } catch (autoErr) {
-        console.warn('Auto recurring generation notice:', autoErr);
       }
 
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
@@ -932,6 +972,19 @@ export function App() {
     SpendTrackApi.clearAllNotifications().catch(() => {});
   };
 
+  // Refresh server-derived summaries after a persisted mutation. PostgreSQL remains
+  // authoritative while all workspaces consume the same current application state.
+  const refreshDerivedFinancialState = async () => {
+    const [nextCashFlow, nextPlannerSummary, nextUpcoming] = await Promise.all([
+      SpendTrackApi.getCashFlowCurrent().catch(() => null),
+      SpendTrackApi.getPlannerSummary().catch(() => null),
+      SpendTrackApi.getUpcomingReminders().catch(() => upcomingTimeline),
+    ]);
+    if (nextCashFlow) setCashFlow(nextCashFlow);
+    if (nextPlannerSummary) setPlannerSummary(nextPlannerSummary);
+    setUpcomingTimeline(nextUpcoming || []);
+  };
+
   // CRUD for Expenses
   const handleSaveExpense = async (expenseData: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>) => {
     setSyncStatus({ state: 'saving' });
@@ -961,6 +1014,7 @@ export function App() {
         savedId = result.id;
         showSuccess('Expense Saved!', `Recorded "${expenseData.itemName}" (₹${expenseData.totalPrice})`);
       }
+      await refreshDerivedFinancialState();
       setLastSavedExpenseId(savedId);
       setActiveTab('expenses');
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
@@ -989,6 +1043,7 @@ export function App() {
         createdItems.push(result);
       }
       setExpenses((prev) => [...createdItems, ...prev]);
+      await refreshDerivedFinancialState();
       if (createdItems.length > 0) {
         setLastSavedExpenseId(createdItems[0].id);
         showSuccess('Receipt Scanned!', `Recorded ${createdItems.length} expenses`);
@@ -1013,6 +1068,7 @@ export function App() {
         () => SpendTrackApi.deleteExpense(expense.id)
       );
       setExpenses((prev) => prev.filter((e) => e.id !== expense.id));
+      await refreshDerivedFinancialState();
       showSuccess('Expense Deleted', `Removed "${expense.itemName}"`);
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
@@ -1114,6 +1170,7 @@ export function App() {
     try {
       const savedPayment = await SpendTrackApi.createRecurringExpense(itemData);
       setRecurringExpenses((prev) => [...prev, savedPayment]);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1126,6 +1183,7 @@ export function App() {
     try {
       const updated = await SpendTrackApi.updateRecurringExpense(id, itemData);
       setRecurringExpenses((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       const cleanMsg = sanitizeErrorMessage(err.message);
@@ -1139,6 +1197,7 @@ export function App() {
     try {
       await SpendTrackApi.deleteRecurringExpense(item.id);
       setRecurringExpenses((prev) => prev.filter((r) => r.id !== item.id));
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       const cleanMsg = sanitizeErrorMessage(err.message);
@@ -1179,8 +1238,7 @@ export function App() {
         () => SpendTrackApi.createIncome(data)
       );
       setIncomes((prev) => [result, ...prev]);
-      const summary = await SpendTrackApi.getPlannerSummary().catch(() => ({ income: 0, emi: 0, investments: 0, savings: 0, living: 0, buffer: 0 }));
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       showSuccess('Income Recorded!', `Saved "${data.title}" (+₹${data.amount})`);
       setLastSavedExpenseId(result?.id || tempId);
       setActiveTab('expenses');
@@ -1203,13 +1261,35 @@ export function App() {
         () => SpendTrackApi.deleteIncome(id)
       );
       setIncomes((prev) => prev.filter((item) => item.id !== id));
-      const summary = await SpendTrackApi.getPlannerSummary().catch(() => ({ income: 0, emi: 0, investments: 0, savings: 0, living: 0, buffer: 0 }));
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
       throw err;
     }
+  };
+
+  const handleUpdateIncome = async (id: string, data: { title: string; amount: number }) => {
+    setSyncStatus({ state: 'saving' });
+    try {
+      const updated = await SpendTrackApi.updateIncome(id, data);
+      setIncomes((prev) => prev.map((item) => item.id === id ? updated : item));
+      await refreshDerivedFinancialState();
+      setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
+    } catch (err: any) {
+      setSyncStatus({ state: 'error', errorMessage: err.message });
+      showError('Failed to Update Income', err.message || 'Update error');
+      throw err;
+    }
+  };
+
+  const handleSaveIncome = async (data: { title: string; amount: number; date?: string; paymentMethod?: string; notes?: string }) => {
+    if (editingIncome) {
+      await handleUpdateIncome(editingIncome.id, { title: data.title, amount: data.amount });
+      setEditingIncome(null);
+      return;
+    }
+    await handleAddIncome(data);
   };
 
   const handleAddEmi = async (data: any) => {
@@ -1257,8 +1337,7 @@ export function App() {
     try {
       const item = await SpendTrackApi.createInvestment(data);
       setInvestments((prev) => [...prev, item]);
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1271,8 +1350,7 @@ export function App() {
     try {
       const updated = await SpendTrackApi.updateInvestment(id, data);
       setInvestments((prev) => prev.map((i) => (i.id === id ? updated : i)));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1285,8 +1363,7 @@ export function App() {
     try {
       await SpendTrackApi.deleteInvestment(id);
       setInvestments((prev) => prev.filter((i) => i.id !== id));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1299,8 +1376,7 @@ export function App() {
     try {
       const item = await SpendTrackApi.createSaving(data);
       setSavings((prev) => [...prev, item]);
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1313,8 +1389,7 @@ export function App() {
     try {
       const updated = await SpendTrackApi.updateSaving(id, data);
       setSavings((prev) => prev.map((s) => (s.id === id ? updated : s)));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1327,8 +1402,7 @@ export function App() {
     try {
       await SpendTrackApi.deleteSaving(id);
       setSavings((prev) => prev.filter((s) => s.id !== id));
-      const summary = await SpendTrackApi.getPlannerSummary();
-      setPlannerSummary(summary);
+      await refreshDerivedFinancialState();
       setSyncStatus({ state: 'saved', lastSyncedAt: new Date() });
     } catch (err: any) {
       setSyncStatus({ state: 'error', errorMessage: err.message });
@@ -1625,14 +1699,14 @@ export function App() {
             />
           ) : (
             <div className="min-h-screen bg-[var(--bg)] flex flex-col lg:flex-row font-sans text-[var(--text-primary)] transition-colors duration-200" id="spendtrack-root">
-              {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} durationMs={1200} />}
+              {showSplash && <SplashScreen onFinish={handleSplashFinish} durationMs={1200} />}
               <OfflineBanner isOffline={!isOnline} />
 
               {/* DESKTOP SIDEBAR NAVIGATION (>= 1024px / lg) */}
               <aside
-                className={`hidden lg:flex flex-col justify-between ${
+                className={`theme-nav hidden lg:flex flex-col justify-between ${
                   isSidebarCollapsed ? 'w-[72px]' : 'w-60 xl:w-64'
-                } bg-slate-900 border-r border-slate-800 p-3 sticky top-0 h-screen select-none shrink-0 z-30 transition-[width] duration-300 ease-in-out`}
+                } border-r p-3 sticky top-0 h-screen select-none shrink-0 z-30 transition-[width] duration-300 ease-in-out`}
               >
                 {/* Fixed Top Section: Brand & Primary Core Nav */}
                 <div className="space-y-4 shrink-0">
@@ -1654,11 +1728,8 @@ export function App() {
                         <>
                           <SpendTrackLogo size="md" className="group-hover:scale-105 transition-transform shrink-0" />
                           <div className="flex flex-col text-left min-w-0">
-                            <span className="text-base font-black text-white tracking-tight leading-none group-hover:text-emerald-400 transition-colors truncate">
+                            <span className="text-base font-black text-[var(--text-primary)] tracking-tight leading-none group-hover:text-emerald-400 transition-colors truncate">
                               SpendTrack <span className="text-emerald-400">AI</span>
-                            </span>
-                            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-400/90 mt-0.5 truncate">
-                              Finance OS
                             </span>
                           </div>
                         </>
@@ -1676,10 +1747,10 @@ export function App() {
 
                     {[
                       { id: 'dashboard', label: 'Home', icon: Home },
-                      { id: 'expenses', label: 'Transactions', icon: Receipt },
-                      { id: 'planner', label: 'Plan & Reminders', icon: Calendar },
-                      { id: 'wallet', label: 'Financial Vault', icon: Wallet },
-                      { id: 'ai', label: 'AI Copilot', icon: Sparkles, badge: 'AI' },
+                      { id: 'expenses', label: 'Daily', icon: Receipt },
+                      { id: 'planner', label: 'Plan', icon: Calendar },
+                      { id: 'wealth', label: 'Grow', icon: TrendingUp },
+                      { id: 'wallet', label: 'Vault', icon: Wallet },
                     ].map((item) => {
                       const Icon = item.icon;
                       const isActive = activeTab === item.id;
@@ -1694,19 +1765,14 @@ export function App() {
                             isSidebarCollapsed ? 'justify-center px-0 py-2.5' : 'justify-between px-3 py-2.5'
                           } rounded-xl font-extrabold text-xs transition-all cursor-pointer ${
                             isActive
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                              ? 'theme-nav-active'
+                              : 'text-[var(--nav-text)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'gap-3'}`}>
                             <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-emerald-400' : 'text-slate-400'}`} />
                             {!isSidebarCollapsed && <span>{item.label}</span>}
                           </div>
-                          {!isSidebarCollapsed && item.badge && (
-                            <span className="px-2 py-0.5 text-[9px] font-black uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              {item.badge}
-                            </span>
-                          )}
                         </button>
                       );
                     })}
@@ -1776,7 +1842,7 @@ export function App() {
                     </div>
                   </button>
 
-                  <div className={`p-1.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center ${
+                  <div className={`theme-panel p-1.5 rounded-2xl border flex items-center ${
                     isSidebarCollapsed ? 'flex-col gap-2 justify-center' : 'justify-between gap-2'
                   }`}>
                     <button
@@ -1797,10 +1863,10 @@ export function App() {
                       </div>
                       {!isSidebarCollapsed && (
                         <div className="min-w-0 flex-1">
-                          <span className="text-xs font-bold text-white truncate block group-hover:text-emerald-400 transition-colors">
+                          <span className="text-xs font-bold text-[var(--text-primary)] truncate block group-hover:text-emerald-400 transition-colors">
                             {user?.displayName || user?.name || 'Member Account'}
                           </span>
-                          <span className="text-[10px] text-slate-400 truncate block">
+                          <span className="text-[10px] text-[var(--text-secondary)] truncate block">
                             {user?.email || 'Logged In'}
                           </span>
                         </div>
@@ -1823,19 +1889,11 @@ export function App() {
               {/* MAIN WORKSPACE CONTENT CONTAINER */}
               <div className="flex-1 flex flex-col min-w-0 min-h-screen">
                 {/* Top Application Header */}
-                <header className="sticky top-0 z-40 h-[68px] sm:h-[76px] bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/90 px-4 sm:px-6 flex items-center justify-between shadow-xs transition-colors">
+                <header className="theme-header sticky top-0 z-40 h-[68px] sm:h-[76px] backdrop-blur-md border-b px-4 sm:px-6 flex items-center justify-between shadow-xs transition-colors">
                   <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2 min-w-0">
                     {/* Left: SpendTrack AI Branding (Consistent across mobile & desktop) */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 min-w-0 max-w-[145px] sm:max-w-none">
                       <HeaderLogo onClick={() => handleSelectTab('dashboard')} />
-                    </div>
-
-                    {/* Center: Month Selector Pill */}
-                    <div className="flex-1 justify-center flex min-w-0 px-2">
-                      <MonthSelectorPill
-                        dateRange={dateRange}
-                        onChangeDateRange={handleDateRangeChange}
-                      />
                     </div>
 
                     {/* Right: Actions */}
@@ -1848,7 +1906,9 @@ export function App() {
                         <Plus className="w-3.5 h-3.5 stroke-[3]" />
                         <span>Quick Add</span>
                       </button>
-                      <SyncStatusBadge onOpenConflictModal={() => setIsConflictModalOpen(true)} />
+                      <div className="hidden sm:block">
+                        <SyncStatusBadge onOpenConflictModal={() => setIsConflictModalOpen(true)} />
+                      </div>
                       <SearchTrigger onOpenSearch={() => setIsSearchOpen(true)} />
                       <button
                         type="button"
@@ -1870,6 +1930,7 @@ export function App() {
 
                 {/* Main Content Area */}
                 <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10">
+                  <Suspense fallback={<div className="min-h-[40vh] grid place-items-center text-sm text-slate-400" role="status">Loading workspace…</div>}>
                   {activeTab === 'dashboard' && (
           <FinanceHomePage
             user={user}
@@ -1903,7 +1964,7 @@ export function App() {
         )}
 
         {activeTab === 'wallet' && (
-          <WalletPage />
+          isLocalFirstMode() ? <SecureVaultPage /> : <WalletPage />
         )}
 
         {activeTab === 'receipts' && !selectedReceiptId && (
@@ -1979,6 +2040,8 @@ export function App() {
               setIsAddExpenseOpen(true);
             }}
             onDeleteExpense={handleDeleteExpense}
+            onEditIncome={(income) => { setEditingIncome(income); setIsAddIncomeOpen(true); }}
+            onDeleteIncome={handleDeleteIncome}
             onSelectItemAnalytics={(itemName) => {
               setSelectedAnalyticsItem(itemName);
               setActiveTab('items');
@@ -2061,6 +2124,7 @@ export function App() {
 
         {activeTab === 'planner' && (
           <MonthlyPlannerPage
+            ownerId={user?.id}
             incomes={incomes}
             emis={emis}
             investments={investments}
@@ -2069,6 +2133,10 @@ export function App() {
             expenses={expenses}
             onOpenBudgets={() => setActiveTab('budget')}
             onNavigateToTab={(tab) => setActiveTab(tab as any)}
+            onAddRecurring={() => {
+              setAutoOpenRecurringModal(true);
+              setActiveTab('recurring');
+            }}
             onOpenAddExpense={() => {
               setEditingExpense(null);
               setInitialMonthlyItem(null);
@@ -2078,7 +2146,17 @@ export function App() {
         )}
 
         {activeTab === 'wealth' && (
-          <WealthAllocationPage plannerSummary={plannerSummary} />
+          <WealthAllocationPage
+            investments={investments}
+            savings={savings}
+            onUpdateInvestment={handleUpdateInvestment}
+            onDeleteInvestment={handleDeleteInvestment}
+            onAddSaving={handleAddSaving}
+            onUpdateSaving={handleUpdateSaving}
+            onDeleteSaving={handleDeleteSaving}
+            onNavigateToWorkspace={(tab) => setActiveTab(tab as any)}
+            onAddInvestment={handleAddInvestment}
+          />
         )}
 
         {activeTab === 'emis' && (
@@ -2122,6 +2200,8 @@ export function App() {
             onUpdateSaving={handleUpdateSaving}
             onDeleteSaving={handleDeleteSaving}
             onSaveNote={handleSaveNote}
+            openInvestmentFormOnMount={openInvestmentForm}
+            onInvestmentFormOpened={() => setOpenInvestmentForm(false)}
           />
         )}
 
@@ -2168,6 +2248,10 @@ export function App() {
             expenses={expenses}
             recurringExpenses={recurringExpenses}
             categories={categories}
+            incomes={incomes}
+            investments={investments}
+            savings={savings}
+            emis={emis}
             dateRange={dateRange}
             initialQuestion={aiInitialQuestion}
             onRefreshData={() => {
@@ -2211,11 +2295,11 @@ export function App() {
         )}
 
         {activeTab === 'insurance' && (
-          <InsuranceVaultPage />
+          isLocalFirstMode() ? <LocalFirstUnavailable title="Insurance Vault" /> : <InsuranceVaultPage />
         )}
 
         {activeTab === 'documents' && (
-          <DocumentVaultPage />
+          isLocalFirstMode() ? <LocalFirstUnavailable title="Document Vault" /> : <DocumentVaultPage />
         )}
 
         {activeTab === 'salary' && (
@@ -2231,7 +2315,7 @@ export function App() {
         )}
 
         {activeTab === 'qr-vault' && (
-          <QRVaultPage />
+          isLocalFirstMode() ? <SecureVaultPage initialTab="qr" /> : <QRVaultPage />
         )}
 
         {activeTab === 'receipt-scanner' && (
@@ -2259,8 +2343,6 @@ export function App() {
             userEmail={user?.email}
             workspaceStatus={workspaceStatus}
             onRefreshWorkspace={loadDataFromWorkspace}
-            themeMode={theme}
-            onChangeThemeMode={(mode) => setTheme(mode)}
           />
         )}
 
@@ -2295,21 +2377,23 @@ export function App() {
             onAddIncome={handleAddIncome}
           />
         )}
-      </main>
+                  </Suspense>
+                </main>
 
       {/* FLOATING DOCK NAVIGATION */}
       <FloatingDock
         activeTab={activeTab}
-        onSelectTab={(tab) => setActiveTab(tab as any)}
+        onSelectTab={(tab) => handleSelectTab(tab)}
         onOpenQuickAdd={() => setIsQuickAddSheetOpen(true)}
       />
 
+      <Suspense fallback={null}>
       {/* QUICK ADD ACTION BOTTOM SHEET */}
       <BottomSheet
         isOpen={isQuickAddSheetOpen}
         onClose={() => setIsQuickAddSheetOpen(false)}
         title="Quick Add Action"
-        subtitle="Create a record across SpendTrack AI Finance OS"
+        subtitle="Create a record across SpendTrack AI"
       >
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -2369,6 +2453,18 @@ export function App() {
             <Bell className="w-6 h-6 text-blue-400" />
             <span>Add Reminder</span>
           </button>
+
+          <button
+            onClick={() => {
+              setIsQuickAddSheetOpen(false);
+              setAutoOpenRecurringModal(true);
+              setActiveTab('recurring');
+            }}
+            className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 hover:border-amber-500 text-amber-400 font-extrabold text-xs flex flex-col items-center justify-center gap-2 cursor-pointer transition-all hover:scale-105 active:scale-95"
+          >
+            <Calendar className="w-6 h-6 text-amber-400" />
+            <span>Add recurring bill</span>
+          </button>
         </div>
       </BottomSheet>
 
@@ -2390,6 +2486,8 @@ export function App() {
         onNavigateToSettings={() => setActiveTab('settings')}
         onSyncNow={loadDataFromWorkspace}
         onSignOut={handleSignOut}
+        dateRange={dateRange}
+        onChangeDateRange={handleDateRangeChange}
       />
 
       {/* Add / Edit Expense Modal */}
@@ -2411,8 +2509,9 @@ export function App() {
       {/* Add Income Modal */}
       <AddIncomeModal
         isOpen={isAddIncomeOpen}
-        onClose={() => setIsAddIncomeOpen(false)}
-        onSave={handleAddIncome}
+        onClose={() => { setIsAddIncomeOpen(false); setEditingIncome(null); }}
+        onSave={handleSaveIncome}
+        editIncome={editingIncome}
       />
 
       {/* Workspace Provisioning Progress Modal */}
@@ -2471,7 +2570,17 @@ export function App() {
       <PWAInstallPrompt />
 
       {/* Floating AI CFO Copilot */}
-      <FloatingAiCopilot activeTab={activeTab} />
+      <FloatingAiCopilot
+        activeTab={activeTab}
+        expenses={expenses}
+        recurringExpenses={recurringExpenses}
+        categories={categories}
+        incomes={incomes}
+        investments={investments}
+        savings={savings}
+        emis={emis}
+        onRefreshData={() => loadDataFromWorkspace(true)}
+      />
 
       {/* 6-Step Setup Wizard Modal */}
       <FinanceOnboardingWizard
@@ -2513,6 +2622,7 @@ export function App() {
           setActiveConflict(null);
         }}
       />
+      </Suspense>
     </div>
     </div>
           )

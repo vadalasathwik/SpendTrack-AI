@@ -1,61 +1,95 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #F5F7FB;
+  --bg: #F5F7FA;
   --card: #FFFFFF;
   --card-secondary: #F8FAFC;
   --border: #E2E8F0;
-  --text-primary: #0F172A;
-  --text-secondary: #64748B;
-  --accent: #10B981;
+  --text-primary: #172033;
+  --text-secondary: #475569;
+  --accent: #047857;
+  --income: #166534;
+  --expense: #B91C1C;
+  --focus: #1D4ED8;
   --success: #16A34A;
   --warning: #F59E0B;
   --danger: #EF4444;
-  --purple-ai: #7C3AED;
+  --purple-ai: #6D28D9;
+  --surface-elevated: #FFFFFF;
+  --surface-muted: #F8FAFC;
+  --nav-bg: #FFFFFF;
+  --nav-active: #D1FAE5;
+  --nav-text: #475569;
+  --button-primary: #047857;
+  --button-primary-text: #FFFFFF;
+  --input-bg: #FFFFFF;
+  --input-border: #CBD5E1;
+  --placeholder: #64748B;
+  --overlay: rgba(15, 23, 42, 0.55);
+  --shadow-color: rgba(15, 23, 42, 0.10);
 
   /* Legacy variable mappings for backward compatibility */
-  --bg-dark: #070B14;
-  --surface-dark: #0F172A;
+  --bg-dark: #0F172A;
+  --surface-dark: #1E293B;
   --glass-bg: rgba(255, 255, 255, 0.95);
   --glass-border: #E2E8F0;
-  --text-main: #0F172A;
-  --text-muted: #64748B;
-  --color-emerald: #10B981;
+  --text-main: #172033;
+  --text-muted: #475569;
+  --color-emerald: #166534;
   --color-blue: #3B82F6;
-  --color-purple: #7C3AED;
+  --color-purple: #6D28D9;
   --color-orange: #F59E0B;
-  --color-red: #EF4444;
+  --color-red: #B91C1C;
+}
+
+html, html[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 .dark {
-  --bg: #070B14;
-  --card: #111827;
+  --bg: #0F172A;
+  --card: #1E293B;
   --card-secondary: #1E293B;
   --border: #334155;
   --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
-  --accent: #10B981;
+  --text-secondary: #CBD5E1;
+  --accent: #6EE7B7;
+  --income: #86EFAC;
+  --expense: #FCA5A5;
+  --focus: #93C5FD;
+  --surface-elevated: #1E293B;
+  --surface-muted: #172033;
+  --nav-bg: #1E293B;
+  --nav-active: #064E3B;
+  --nav-text: #CBD5E1;
+  --button-primary: #047857;
+  --button-primary-text: #F8FAFC;
+  --input-bg: #0F172A;
+  --input-border: #475569;
+  --placeholder: #94A3B8;
+  --overlay: rgba(2, 6, 23, 0.72);
+  --shadow-color: rgba(2, 6, 23, 0.45);
+  --purple-ai: #A78BFA;
 
   --glass-bg: rgba(17, 24, 39, 0.90);
   --glass-border: #334155;
   --text-main: #F8FAFC;
-  --text-muted: #94A3B8;
+  --text-muted: #CBD5E1;
 }
 
-.amoled {
-  --bg: #000000;
-  --card: #09090B;
-  --card-secondary: #18181B;
-  --border: #27272A;
-  --text-primary: #FFFFFF;
-  --text-secondary: #A1A1AA;
-  --accent: #10B981;
-
-  --glass-bg: rgba(9, 9, 11, 0.95);
-  --glass-border: #27272A;
-  --text-main: #FFFFFF;
-  --text-muted: #A1A1AA;
-}
+/* Canonical semantic surfaces for shared shell and workspace primitives. */
+.theme-card { background: var(--surface-elevated); border-color: var(--border); color: var(--text-primary); }
+.theme-panel { background: var(--card); border-color: var(--border); color: var(--text-primary); }
+.theme-muted { color: var(--text-secondary); }
+.theme-heading { color: var(--text-primary); }
+.theme-nav { background: var(--nav-bg); border-color: var(--border); color: var(--nav-text); }
+.theme-nav-active { background: var(--nav-active); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.theme-header { background: color-mix(in srgb, var(--surface-elevated) 92%, transparent); border-color: var(--border); color: var(--text-primary); }
+.theme-input { background: var(--input-bg); border-color: var(--input-border); color: var(--text-primary); }
+.theme-input::placeholder { color: var(--placeholder); }
+.theme-ai { background: color-mix(in srgb, var(--purple-ai) 12%, var(--surface-elevated)); border-color: color-mix(in srgb, var(--purple-ai) 35%, var(--border)); color: var(--text-primary); }
+.theme-budget { background: var(--surface-elevated); border-color: var(--border); color: var(--text-primary); }
+.theme-overlay { background: var(--overlay); }
 
 @layer base {
   html, body, #root {
@@ -79,6 +113,22 @@
     color: var(--text-primary);
     @apply antialiased min-h-screen selection:bg-emerald-500/20 selection:text-emerald-500;
     overflow-x: hidden;
+  }
+
+  button, a, input, select, textarea {
+    &:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   /* WebKit autofill dark mode text color fix */
@@ -132,17 +182,17 @@
 }
 
 .glass-dock {
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--nav-bg) 94%, transparent);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1px solid #E2E8F0;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 40px var(--shadow-color);
 }
 
 .dark .glass-dock {
-  background: rgba(17, 24, 39, 0.92);
-  border-color: #334155;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  background: color-mix(in srgb, var(--nav-bg) 94%, transparent);
+  border-color: var(--border);
+  box-shadow: 0 20px 50px var(--shadow-color);
 }
 
 /* Custom scrollbars */

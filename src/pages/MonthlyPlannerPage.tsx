@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   ArrowDownLeft,
   Plus,
+  Bell,
+  Calculator as CalculatorIcon,
 } from 'lucide-react';
 import {
   EmiItem,
@@ -26,8 +28,10 @@ import { BottomSheet } from '../components/ui/BottomSheet.js';
 import { WealthTimeline, TimelineEventItem } from '../components/ui/WealthTimeline.js';
 import { GlassCard } from '../components/ui/GlassCard.js';
 import { formatCurrency } from '../utils/calculations.js';
+import { FinancialCalculatorsPage } from './FinancialCalculatorsPage.js';
 
 interface MonthlyPlannerPageProps {
+  ownerId?: string;
   incomes?: any[];
   emis?: EmiItem[];
   investments?: InvestmentItem[];
@@ -36,6 +40,7 @@ interface MonthlyPlannerPageProps {
   expenses?: Expense[];
   onOpenBudgets?: () => void;
   onNavigateToTab?: (tab: string) => void;
+  onAddRecurring?: () => void;
   onOpenAddExpense?: () => void;
 }
 
@@ -46,7 +51,9 @@ export interface UnifiedPlannerItem {
   amount: number;
   dateStr: string;
   type: 'Salary' | 'EMI' | 'SIP' | 'RD' | 'FD' | 'Goal' | 'Insurance' | 'Recurring Bill' | 'Reminder';
-  status: 'Upcoming' | 'Paid' | 'Overdue';
+  // This planner has no occurrence-level settlement model. A calendar date
+  // must never be displayed as evidence that a bill or contribution was paid.
+  status: 'Scheduled';
   categoryLabel: string;
   rawDate: Date;
 }
@@ -78,17 +85,21 @@ const safeString = (val: any, fallback: string = ''): string => {
 };
 
 export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
+  ownerId,
   incomes = [],
   emis = [],
   investments = [],
   savings = [],
   recurringExpenses = [],
   onNavigateToTab,
+  onAddRecurring,
 }) => {
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'timeline' | 'calendar' | 'recurring'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'timeline' | 'calendar' | 'recurring' | 'calculators'>('upcoming');
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedDayEvents, setSelectedDayEvents] = useState<{ day: number; events: UnifiedPlannerItem[] } | null>(null);
   const [upcomingFilter, setUpcomingFilter] = useState<string>('ALL');
+  const [showMorePlanning, setShowMorePlanning] = useState(false);
+  const [calculatorMode, setCalculatorMode] = useState<'emi' | 'salary'>('emi');
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -96,7 +107,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
   const monthName = currentDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDayOfWeek = new Date(year, month, 1).getDay();
-
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
   const todayDateNum = today.getDate();
@@ -112,9 +122,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(inc.source || inc.title, 'Salary Inflow');
       const itemDate = new Date(year, month, payDay);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum >= payDay) status = 'Paid';
-
       items.push({
         id: `inc-${inc.id || Math.random()}`,
         day: payDay,
@@ -122,7 +129,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'Salary',
-        status,
+        status: 'Scheduled',
         categoryLabel: 'Verified Income Credit',
         rawDate: itemDate,
       });
@@ -135,9 +142,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(`${emi.title}${emi.bank ? ` (${emi.bank})` : ''}`, 'Loan EMI');
       const itemDate = new Date(year, month, due);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > due) status = 'Paid';
-
       items.push({
         id: `emi-${emi.id || Math.random()}`,
         day: due,
@@ -145,7 +149,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'EMI',
-        status,
+        status: 'Scheduled',
         categoryLabel: 'Loan EMI Payment',
         rawDate: itemDate,
       });
@@ -160,9 +164,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(`${inv.title}${inv.provider ? ` (${inv.provider})` : ''}`, 'SIP Investment');
       const itemDate = new Date(year, month, day);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > day) status = 'Paid';
-
       items.push({
         id: `inv-${inv.id || Math.random()}`,
         day,
@@ -170,7 +171,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'SIP',
-        status,
+        status: 'Scheduled',
         categoryLabel: 'SIP Deposit',
         rawDate: itemDate,
       });
@@ -184,9 +185,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const title = safeString(`${sav.title} (${sav.type})`, 'Savings Goal');
       const itemDate = new Date(year, month, day);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > day) status = 'Paid';
-
       items.push({
         id: `sav-${sav.id || Math.random()}`,
         day,
@@ -194,7 +192,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: isFD ? 'FD' : 'RD',
-        status,
+        status: 'Scheduled',
         categoryLabel: isFD ? 'Fixed Deposit' : 'Recurring Deposit',
         rawDate: itemDate,
       });
@@ -217,9 +215,6 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
       const categoryLabel = getRecurringCategoryLabel(bill);
       const itemDate = new Date(year, month, day);
 
-      let status: 'Upcoming' | 'Paid' | 'Overdue' = 'Upcoming';
-      if (isCurrentMonth && todayDateNum > day) status = 'Paid';
-
       items.push({
         id: `rec-${bill.id || Math.random()}`,
         day,
@@ -227,14 +222,14 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
         amount: amt,
         dateStr: itemDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
         type: 'Recurring Bill',
-        status,
+        status: 'Scheduled',
         categoryLabel,
         rawDate: itemDate,
       });
     });
 
     return items.sort((a, b) => a.day - b.day);
-  }, [incomes, emis, investments, savings, recurringExpenses, daysInMonth, year, month, isCurrentMonth, todayDateNum]);
+  }, [incomes, emis, investments, savings, recurringExpenses, daysInMonth, year, month]);
 
   // Timeline items formatted for WealthTimeline component
   const timelineItems = useMemo<TimelineEventItem[]>(() => {
@@ -268,6 +263,11 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
     if (upcomingFilter === 'INCOME') return unifiedItems.filter((i) => i.type === 'Salary');
     return unifiedItems;
   }, [unifiedItems, upcomingFilter]);
+
+  const recurringBillItems = useMemo(
+    () => unifiedItems.filter((item) => item.type === 'Recurring Bill'),
+    [unifiedItems],
+  );
 
   // Helper function for badge styles
   const getItemBadgeStyle = (type: UnifiedPlannerItem['type']) => {
@@ -322,34 +322,34 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
 
   return (
     <div className="space-y-6 pb-28 max-w-2xl mx-auto animate-in fade-in duration-200">
-      {/* ------------------------------------------------------------- */}
-      {/* Product Concept Banner: Past vs Future                       */}
-      {/* ------------------------------------------------------------- */}
-      <div className="p-4 sm:p-5 rounded-[24px] bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-slate-900/40 border border-emerald-500/20 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5 stroke-[2.2]" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                Financial Planner
-              </h1>
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 uppercase tracking-wider">
-                Future Commitments
-              </span>
-            </div>
-            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-              Transactions show the past. Planner shows the future.
-            </p>
-          </div>
-        </div>
+      <div className="flex items-start justify-between gap-3">
+        <div><h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">Plan</h1><h2 className="sr-only">Financial Planner</h2><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Plan today. Be prepared for tomorrow.</p></div>
+        <button type="button" onClick={() => setShowMorePlanning((visible) => !visible)} className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-black">{showMorePlanning ? 'Hide tools' : 'More planning tools'}</button>
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* Tab Switcher: Upcoming | Timeline | Calendar | Recurring Bills*/}
-      {/* ------------------------------------------------------------- */}
-      <div className="flex items-center justify-between gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" onClick={onAddRecurring} className="min-h-[44px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center justify-center gap-2">
+          <Repeat className="w-4 h-4" /> Add recurring bill
+        </button>
+        <button type="button" onClick={() => onNavigateToTab?.('notifications')} className="min-h-[44px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-extrabold flex items-center justify-center gap-2">
+          <Bell className="w-4 h-4" /> Add reminder
+        </button>
+      </div>
+
+      <button type="button" onClick={() => { setCalculatorMode('emi'); setActiveTab('calculators'); }} className="w-full min-h-[64px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left px-4 flex items-center gap-3 hover:border-emerald-500/40">
+        <ShieldCheck className="w-5 h-5 text-emerald-600" /><span><strong className="block text-sm">Saved Calculations</strong><span className="text-xs text-slate-500">Open salary and EMI scenarios on this device</span></span>
+      </button>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" aria-label="Financial Calculators — EMI Calculator" onClick={() => { setCalculatorMode('emi'); setActiveTab('calculators'); }} className="min-h-[92px] rounded-2xl border border-rose-500/30 bg-rose-500/10 text-left px-4 py-3 flex items-center gap-3 hover:bg-rose-500/15">
+          <CreditCard className="w-6 h-6 text-rose-600" /><span><strong className="block text-sm">EMI Calculator</strong><span className="text-xs text-slate-500">Plan home, car and personal loans</span></span>
+        </button>
+        <button type="button" aria-label="Open salary tool" onClick={() => { setCalculatorMode('salary'); setActiveTab('calculators'); }} className="min-h-[92px] rounded-2xl border border-cyan-500/30 bg-cyan-500/10 text-left px-4 py-3 flex items-center gap-3 hover:bg-cyan-500/15">
+          <ArrowDownLeft className="w-6 h-6 text-emerald-600" /><span><strong className="block text-sm">Salary Calculator</strong><span className="text-xs text-slate-500">Take-home, earnings and deductions</span></span>
+        </button>
+      </div>
+
+      {showMorePlanning && <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
         <button
           type="button"
           onClick={() => setActiveTab('upcoming')}
@@ -401,15 +401,20 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
           <Repeat className="w-3.5 h-3.5" />
           <span>Bills</span>
         </button>
-      </div>
+
+        <button type="button" onClick={() => setActiveTab('calculators')} className={`flex-1 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeTab === 'calculators' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}>
+          <CalculatorIcon className="w-3.5 h-3.5" /><span className="hidden sm:inline">Calculators</span><span className="sm:hidden">Tools</span>
+        </button>
+      </div>}
+
+      {activeTab === 'calculators' && <FinancialCalculatorsPage ownerId={ownerId} initialMode={calculatorMode} onBack={() => setActiveTab('upcoming')} />}
 
       {/* ------------------------------------------------------------- */}
       {/* VIEW 1: UPCOMING                                              */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'upcoming' && (
         <div className="space-y-4">
-          {/* Upcoming Category Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+          {showMorePlanning && <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
             {[
               { id: 'ALL', label: 'All Commitments' },
               { id: 'EMI', label: 'EMIs' },
@@ -434,9 +439,9 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
                 </button>
               );
             })}
-          </div>
+          </div>}
 
-          {upcomingFilteredItems.length === 0 ? (
+          {(showMorePlanning ? upcomingFilteredItems : recurringBillItems).length === 0 ? (
             <GlassCard padding="p-6" className="text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center mx-auto">
                 <Clock className="w-6 h-6" />
@@ -444,13 +449,13 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
               <div>
                 <h3 className="text-sm font-black text-slate-900 dark:text-white">No Upcoming Commitments</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  No scheduled financial commitments match the selected filter for {monthName}.
+                  No recurring bills are scheduled for {monthName}.
                 </p>
               </div>
             </GlassCard>
           ) : (
             <div className="space-y-2.5">
-              {upcomingFilteredItems.map((item) => (
+              {(showMorePlanning ? upcomingFilteredItems : recurringBillItems.slice(0, 3)).map((item) => (
                 <div
                   key={item.id}
                   className="p-4 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-emerald-500/40 transition-all flex items-center justify-between gap-3"
@@ -480,11 +485,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
                     </div>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        item.status === 'Paid'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : item.status === 'Overdue'
-                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                       }`}
                     >
                       {item.status}
@@ -492,10 +493,13 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
                   </div>
                 </div>
               ))}
+              {!showMorePlanning && recurringBillItems.length > 3 && <button type="button" onClick={() => { setActiveTab('recurring'); setShowMorePlanning(true); }} className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 text-sm font-black">View all recurring bills</button>}
             </div>
           )}
         </div>
       )}
+
+      {activeTab === 'upcoming' && <p className="text-center text-xs text-slate-500 dark:text-slate-400">Calculator scenarios are stored on this device and do not affect actual financial records.</p>}
 
       {/* ------------------------------------------------------------- */}
       {/* VIEW 2: TIMELINE                                              */}
@@ -725,7 +729,7 @@ export const MonthlyPlannerPage: React.FC<MonthlyPlannerPageProps> = ({
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
                     {evt.categoryLabel} • Status:{' '}
-                    <span className={evt.status === 'Paid' ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
+                    <span className="text-sky-700 dark:text-sky-300 font-bold">
                       {evt.status}
                     </span>
                   </p>

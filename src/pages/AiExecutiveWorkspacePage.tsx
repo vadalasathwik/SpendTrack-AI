@@ -172,7 +172,7 @@ export const AiExecutiveWorkspacePage: React.FC = () => {
           <Bot className="w-6 h-6 text-emerald-400" /> AI Executive Specialist Hub
         </h1>
         <p className="text-xs text-slate-400 mt-0.5">
-          7 Persona Specialists with Live PostgreSQL Context & Gemini 2.5 Intelligence
+          7 Persona Specialists with Live PostgreSQL Context & Gemini Intelligence
         </p>
       </div>
 

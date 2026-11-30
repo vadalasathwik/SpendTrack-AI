@@ -1,5 +1,5 @@
-import { GoogleGenAI } from '@google/genai';
 import { Expense, RecurringExpense, CategoryItem } from '../../src/types.js';
+import { GEMINI_TEXT_MODEL, generateGeminiContent } from './geminiProvider.js';
 
 export interface InflationItemTrack {
   item: string;
@@ -44,25 +44,6 @@ export interface BudgetPlannerSummary {
   alerts: BudgetAlert[];
 }
 
-let aiClient: GoogleGenAI | null = null;
-
-function getAiClient(): GoogleGenAI {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error('GEMINI_API_KEY environment variable is missing.');
-    }
-    aiClient = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return aiClient;
-}
 
 export class BudgetPlannerService {
   /**
@@ -217,7 +198,6 @@ export class BudgetPlannerService {
     expenses: Expense[]
   ): Promise<string[]> {
     try {
-      const ai = getAiClient();
       const prompt = `You are the TrackPay Budget AI Assistant. Based strictly on the following authentic spending and inflation metrics, generate 3 highly actionable, specific, and mathematically sound budget tips.
 
 Grounded Data:
@@ -231,8 +211,8 @@ RULES:
 1. Return ONLY a JSON array of 3 strings.
 2. Format amounts in ₹ (Indian Rupee).`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         config: {
           responseMimeType: 'application/json',

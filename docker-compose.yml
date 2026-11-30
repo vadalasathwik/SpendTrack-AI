@@ -10,11 +10,11 @@ services:
     env_file:
       - .env.local
     environment:
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
-      DATABASE_URL: "postgresql://postgres:trackpay123@postgres:5432/spendtrack?schema=public"
-      JWT_SECRET: "super-secret-spendtrack-jwt-key-2026-production"
-      APP_URL: "http://localhost:3000"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in .env.local}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env.local}
+      APP_URL: ${APP_URL:?APP_URL must be set in .env.local}
     depends_on:
       postgres:
         condition: service_healthy
@@ -26,11 +26,9 @@ services:
     container_name: spendtrack_postgres
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: trackpay123
-      POSTGRES_DB: spendtrack
-    ports:
-      - "5433:5432"
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env.local}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.local}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env.local}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -44,12 +42,11 @@ services:
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: spendtrack_pgadmin
+    profiles: ["devtools"]
     restart: always
-    ports:
-      - "5050:80"
     environment:
-      PGADMIN_DEFAULT_EMAIL: "admin@spendtrack.ai"
-      PGADMIN_DEFAULT_PASSWORD: "admin123"
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?PGADMIN_DEFAULT_EMAIL must be set in .env.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?PGADMIN_DEFAULT_PASSWORD must be set in .env.local}
     depends_on:
       - postgres
     networks:

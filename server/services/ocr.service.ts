@@ -1,8 +1,7 @@
 import { prisma } from "../db/prisma.js";
-import { GoogleGenAI } from "@google/genai";
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || "";
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function processDocumentOcr(
   userId: string,
@@ -39,8 +38,8 @@ Return JSON ONLY in this format:
   "summary": string,
   "ocrConfidence": number
 }`;
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
 

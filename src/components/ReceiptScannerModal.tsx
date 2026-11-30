@@ -16,7 +16,7 @@ import {
   Edit3,
 } from 'lucide-react';
 import { Expense, CategoryItem } from '../types.js';
-import { SpendTrackApi } from '../services/api.js';
+import { SpendTrackApi, isLocalFirstMode } from '../services/api.js';
 import { offlineSyncManager } from '../services/offlineSyncManager.js';
 import { formatCurrency } from '../utils/calculations.js';
 
@@ -67,6 +67,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [merchant, setMerchant] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
   const [taxAmount, setTaxAmount] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [currency, setCurrency] = useState('INR');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
@@ -94,9 +95,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  const totalPriceCalculated = useMemo(() => {
-    return items.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
-  }, [items]);
+  const totalPriceCalculated = useMemo(() => Math.max(0, items.reduce((sum, item) => sum + (Number(item.price) || 0), 0) + (Number(taxAmount) || 0) - (Number(discountAmount) || 0)), [items, taxAmount, discountAmount]);
 
   // Duplicate Check
   const duplicateMatch = useMemo(() => {
@@ -124,6 +123,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setMerchant('');
     setPurchaseDate(new Date().toISOString().split('T')[0]);
     setTaxAmount(0);
+    setDiscountAmount(0);
     setCurrency('INR');
     setInvoiceNumber('');
     setPaymentMethod('UPI');
@@ -231,6 +231,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       if (result.merchant) setMerchant(result.merchant);
       if (result.purchaseDate) setPurchaseDate(result.purchaseDate);
       if (typeof result.taxAmount === 'number') setTaxAmount(result.taxAmount);
+      if (typeof result.discount === 'number') setDiscountAmount(result.discount);
       if (result.currency) setCurrency(result.currency);
       if (result.invoiceNumber) setInvoiceNumber(result.invoiceNumber);
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
@@ -339,11 +340,14 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         source: 'receipt',
       };
 
-      if (isOffline) {
+      if (isOffline && !isLocalFirstMode()) {
         await offlineSyncManager.queueMutation('expenses', 'CREATE', singleTransactionPayload);
       } else {
         try {
-          await SpendTrackApi.saveReceiptVault({
+          if (isLocalFirstMode()) {
+            // Phase 2 keeps receipt review/expense metadata local. The image
+            // attachment adapter is intentionally deferred to Phase 3.
+          } else await SpendTrackApi.saveReceiptVault({
             merchant,
             invoiceNumber,
             purchaseDate,
@@ -373,7 +377,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Failed to save receipt expense:', err);
-      setErrorMessage(err.message || 'Failed to save transaction to database.');
+      const message = String(err?.message || '');
+      setErrorMessage(message.includes('Unable to protect') || message.includes('locked')
+        ? 'Device storage is locked. Unlock it in Settings → Security, then retry; your extracted receipt review is preserved.'
+        : (message || 'Unable to protect the local financial record. Retry safely.'));
     } finally {
       setIsSaving(false);
     }
@@ -563,7 +570,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
                   <div className="space-y-1">
                     <h4 className="text-xs font-black text-white">{SCAN_STEPS[scanStepIndex]}</h4>
-                    <p className="text-[10px] text-slate-400">Gemini 3.6 Vision OCR active</p>
+                    <p className="text-[10px] text-slate-400">Gemini Vision OCR active</p>
                   </div>
                 </div>
               )}

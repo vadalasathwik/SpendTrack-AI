@@ -17,6 +17,9 @@ export interface JWTPayload {
   user: JWTUserPayload;
   iat: number;
   exp: number;
+  iss?: string;
+  aud?: string;
+  session?: boolean;
 }
 
 function isProductionRuntime(): boolean {
@@ -26,19 +29,18 @@ function isProductionRuntime(): boolean {
 /**
  * Resolves JWT_SECRET. In production (NODE_ENV=production or VERCEL set),
  * a missing secret fails loudly so the server cannot start with a hardcoded key.
- * Local/dev may use an obvious non-production fallback if unset.
+ * JWT signing always requires explicit configuration; there is no fallback.
  */
 export function getJwtSecret(): string {
   const secret = (process.env.JWT_SECRET || '').trim();
   if (secret) {
     return secret;
   }
-  if (isProductionRuntime()) {
-    throw new Error(
-      'JWT_SECRET environment variable is required in production. Set JWT_SECRET before starting the server.'
-    );
-  }
-  return 'spendtrack_dev_only_jwt_secret';
+  throw new Error(
+    isProductionRuntime()
+      ? 'JWT_SECRET environment variable is required in production. Set JWT_SECRET before starting the server.'
+      : 'JWT_SECRET environment variable is required. Set it in .env.local for local development.'
+  );
 }
 
 /** Call during app startup so missing production secrets fail immediately. */
@@ -126,6 +128,11 @@ export function verifyJWT(token: string): JWTPayload {
     throw new Error('JWT token has expired.');
   }
 
+  // New stateless local-first tokens are issuer/audience-bound. Legacy DB
+  // tokens remain valid during the transition because they omit these claims.
+  if (payload.iss !== undefined && payload.iss !== 'spendtrack') throw new Error('Invalid JWT issuer.');
+  if (payload.aud !== undefined && payload.aud !== 'spendtrack-client') throw new Error('Invalid JWT audience.');
+
   return payload;
 }
 
@@ -140,7 +147,6 @@ export function authenticateJWT(req: Request, res: Response, next: NextFunction)
     '/api/auth/google',
     '/api/auth/google/callback',
     '/api/auth/refresh',
-    '/api/auth/debug',
     '/api/health',
   ];
 

@@ -1,5 +1,5 @@
 import { prisma } from "../db/prisma.js";
-import { GoogleGenAI } from "@google/genai";
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
 export interface DailyBrief {
   greeting: string;
@@ -87,9 +87,8 @@ export async function getDailyBrief(userId: string, userName: string = "User"): 
 
   // Attempt Gemini wording refinement if API key exists
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (apiKey) {
-      const aiClient = new GoogleGenAI({ apiKey });
+    const aiClient = getOptionalGeminiClient();
+    if (aiClient) {
       const prompt = `Rewrite the following financial briefing in 2 concise, professional, warm sentences for a Personal Finance CFO app. Keep the exact numeric values unchanged.
 Name: ${userName}
 Daily Allowance: ₹${dailyAllowance}
@@ -98,8 +97,8 @@ Savings Rate Target: ${savingsRateTarget}%
 
 Original Brief: "${fallbackSummaryText}"`;
 
-      const response = await aiClient.models.generateContent({
-        model: "gemini-2.5-flash",
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
 

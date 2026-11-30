@@ -1,8 +1,7 @@
 import { prisma } from '../db/prisma.js';
-import { GoogleGenAI } from '@google/genai';
+import { GEMINI_TEXT_MODEL, generateGeminiContent, getOptionalGeminiClient } from './geminiProvider.js';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const ai = getOptionalGeminiClient();
 
 export async function getSalaryIntelligence(userId: string) {
   const records = await prisma.salaryRecord.findMany({
@@ -39,8 +38,8 @@ export async function getSalaryIntelligence(userId: string) {
       const prompt = `Provide a 2-sentence career & salary coaching advice for a professional:
 Monthly Net Salary: ₹${latest.netSalary} (Basic: ₹${latest.basic}, HRA: ₹${latest.hra}, PF: ₹${latest.pfDeduction}).
 Annual Income: ₹${annualGross}. Growth rate: ${growthPercentage}%.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      const response = await generateGeminiContent({
+        model: GEMINI_TEXT_MODEL,
         contents: prompt,
       });
       if (response?.text) {

@@ -59,6 +59,19 @@ export async function getDynamicWealthAllocation(userId: string): Promise<Wealth
 
   const totalSpent = livingSpent + emiSpent + investmentSpent + savingsSpent + lifestyleSpent;
 
+  // Percentages and recommendations are not meaningful until income is known.
+  // Returning an explicit empty allocation prevents NaN from reaching the API or UI.
+  if (totalIncome <= 0) {
+    return {
+      allocations: [],
+      totalIncome,
+      totalSpent,
+      aiRecommendation: '',
+      equityRatioPct: 0,
+      emergencyCushionMonths: 0,
+    };
+  }
+
   // Compute Dynamic Recommended Percentages based on profile
   const emiRatio = (emiSpent / totalIncome) * 100;
   let recLivingPct = 30;
@@ -131,9 +144,9 @@ export async function getDynamicWealthAllocation(userId: string): Promise<Wealth
   const lifestyleVariance = lifestyleSpent - Math.round(totalIncome * (recLifestylePct / 100));
   let aiRecommendation = `Your wealth allocation is balanced. Maintain your investment rate of ${actualInvPct}%.`;
   if (lifestyleVariance > 2000) {
-    aiRecommendation = `You're overspending on Lifestyle by ₹${lifestyleVariance.toLocaleString('en-IN')}. Redirecting this into SIPs increases projected long-term wealth by 18%.`;
+    aiRecommendation = `Lifestyle spending is ₹${lifestyleVariance.toLocaleString('en-IN')} above the rule-based target. Review your budget before changing investment contributions.`;
   } else if (actualInvPct < 15) {
-    aiRecommendation = `Your investment rate is currently ${actualInvPct}%. We recommend boosting monthly SIP contributions by at least ₹3,000.`;
+    aiRecommendation = `Your investment rate is currently ${actualInvPct}%. Review your goals, essential expenses, and risk tolerance before deciding whether to increase contributions.`;
   }
 
   return {

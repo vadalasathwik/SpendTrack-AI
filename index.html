@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0F172A" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="SpendTrack AI — Smart Personal Finance & Payment Companion" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -26,6 +27,11 @@
     <title>SpendTrack AI</title>
   </head>
   <body>
+    <script>
+      document.documentElement.dataset.theme = 'dark';
+      document.documentElement.classList.add('dark');
+      try { localStorage.setItem('spendtrack_theme_mode', 'dark'); } catch (_) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
