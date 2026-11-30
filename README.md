@@ -1,6 +1,6 @@
 # SpendTrack AI
 
-SpendTrack AI is a mobile-first, installable personal-finance PWA for recording spending, planning commitments and understanding cash flow. V1 is a device-local preview: financial records are stored in owner-scoped IndexedDB repositories, with encrypted Secure Vault data and encrypted attachment storage using OPFS where available and an IndexedDB Blob fallback.
+SpendTrack AI is a mobile-first, installable personal-finance PWA for recording spending, planning commitments and understanding cash flow. V1.0.0 is a device-local Production release ([live app](https://spend-track-ai-five.vercel.app/)): financial records are stored in owner-scoped IndexedDB repositories, with encrypted Secure Vault data and encrypted attachment storage using OPFS where available and an IndexedDB Blob fallback.
 
 ## V1 capabilities
 
@@ -42,10 +42,11 @@ GOOGLE_CLIENT_SECRET=
 GEMINI_API_KEY=
 GEMINI_TEXT_MODEL=
 GEMINI_VISION_MODEL=
-DATABASE_URL=
+LOCAL_FIRST_MODE=true
+VITE_LOCAL_FIRST_MODE=true
 ```
 
-The local-first preview can run without `DATABASE_URL`. `JWT_SECRET` remains mandatory for server startup. Gemini is optional for deterministic local CFO tools but required for provider-backed receipt/AI operations.
+The local-first runtime can run without `DATABASE_URL`. `JWT_SECRET` remains mandatory for server startup. Gemini is optional for deterministic local CFO tools but required for provider-backed receipt/AI operations.
 
 ## Commands
 
@@ -76,7 +77,11 @@ The app does not claim that every browser record or every legacy artifact is enc
 
 ## Deployment notes
 
-The database-free Preview is deployed through Vercel with `main` reserved for Production and feature branches targeting protected Preview deployments. Configure the environment variables above in the appropriate Vercel scopes, register the exact Google OAuth callback for each deployment domain, and keep `DATABASE_URL` absent for the local-first Preview. Verify Deployment Protection before sharing a Preview URL. Do not promote a Preview to Production without physical-device acceptance and a current dependency/security review.
+The database-free V1 is deployed through Vercel with `main` reserved for Production and feature branches targeting protected Preview deployments. Configure the environment variables above in the appropriate Vercel scopes, register the exact Google OAuth callback for each deployment domain, and keep `DATABASE_URL` absent for the local-first runtime. Verify Deployment Protection before sharing a Preview URL. Do not promote a Preview to Production without physical-device acceptance and a current dependency/security review.
+
+## Release verification
+
+Production commit `5d82b9d` passed all 18 owner-reported Production acceptance checks, including physical iPhone and Android PWA use. Attachment backup execution remains deferred; attachment storage foundations are not a complete document catalog.
 
 ## License and legal
 
