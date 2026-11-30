@@ -37,4 +37,15 @@ The owner also ran `npm ping --registry=https://registry.npmjs.org` and `npm aud
 
 ## Push/deployment record
 
-This report was prepared before the authorized push. Deployment ID, final Preview URL, build result, live health response, OAuth initiation, and Production comparison will be recorded after GitHub/Vercel processing. No Production promotion is authorized.
+- Push completed: `feature/local-first-v1`.
+- Remote feature commit: `97b5feb2b2668550856c3fefa397b97af3a60d83`.
+- Remote `main` remained `2dfddee6e382e18298fe5db4f3e62bf4ff41b517`.
+- Expected Preview URL: `https://spend-track-ai-git-feature-local-first-v1-self-cc2b.vercel.app/`.
+- Preview requests returned a Vercel SSO redirect (`HTTP 302`) with `x-frame-options: DENY`, confirming Deployment Protection is active. No protection bypass was attempted.
+- A Vercel deployment ID and build log were not available without dashboard/API access.
+
+The public Production health endpoint remained reachable and returned HTTP 200 with `status: healthy`, `database: local`, version `7.2.0`. No Production promotion was performed.
+
+## Live Preview acceptance
+
+Blocked by Deployment Protection for unauthenticated tooling. Preview health, manifest, service worker, OAuth initiation, and function inventory require an owner-controlled authenticated browser session. No live OAuth success is claimed.

@@ -16,4 +16,4 @@ Expected callback:
 
 `https://spend-track-ai-git-feature-local-first-v1-self-cc2b.vercel.app/api/auth/google/callback`
 
-The deployment must be tested without bypassing Vercel protection. A successful result requires the complete callback and authenticated Home page, not only an authorization URL.
+The deployment must be tested without bypassing Vercel protection. Current unauthenticated Preview requests receive the expected Vercel SSO redirect, so the callback flow was not exercised. A successful result requires the complete callback and authenticated Home page, not only an authorization URL.
