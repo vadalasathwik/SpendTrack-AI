@@ -1,4 +1,4 @@
-# SpendTrack AI v1.0.0 (proposed)
+# SpendTrack AI v1.0.0
 
 ## Highlights
 
@@ -13,10 +13,10 @@
 
 ## Security and privacy
 
-Financial records remain origin/device-local in the V1 preview and do not automatically sync between devices. Browser storage is quota-managed; users should export backups. Not every legacy artifact is encrypted, and unknown-owner legacy data is quarantined.
+Financial records remain origin/device-local in the V1 release and do not automatically sync between devices. Browser storage is quota-managed; users should export backups. Not every legacy artifact is encrypted, and unknown-owner legacy data is quarantined.
 
 ## Deferred to V1.1
 
 Automatic cross-device sync, Google Calendar event synchronization, advanced attachment/document catalog, native Capacitor/SQLite adapter and expanded production telemetry.
 
-This is a proposed release note only; no tag or release has been created.
+Accepted Production commit: `5d82b9dc3c0d86d6bccc476996ab3b19eed7ca89`. Owner-reported Production acceptance: 18/18 passed. Live app: https://spend-track-ai-five.vercel.app/. Attachment backup execution remains deferred. Release publication is tracked separately on GitHub.
