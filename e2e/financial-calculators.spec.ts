@@ -1,9 +1,23 @@
 import { expect, test } from '@playwright/test';
 
+async function prepare(page: import('@playwright/test').Page) {
+  const splash = page.locator('div.fixed').filter({ hasText: 'Smart Personal Finance OS' });
+  await expect.poll(async () => {
+    if (await splash.count() === 0) return true;
+    return (await splash.first().getAttribute('class'))?.includes('pointer-events-none') ?? false;
+  }, { timeout: 15_000 }).toBe(true);
+  const skip = page.getByRole('button', { name: 'Skip for now' });
+  if (await skip.count()) {
+    await skip.first().click({ force: true });
+    await expect(page.locator('#budget-onboarding-modal-dialog')).toHaveCount(0, { timeout: 10_000 });
+  }
+}
+
 test('Financial Calculators work offline, persist encrypted scenarios, and do not create transactions', async ({ page }) => {
   const session = await page.request.post('/api/auth/test/session', { data: { label: 'cfo-regression-calculators' } });
   expect(session.status()).toBe(204);
   await page.goto('/#plan');
+  await prepare(page);
   await expect(page.getByRole('heading', { name: /Financial Planner/i })).toBeVisible();
   await page.getByRole('button', { name: /Financial Calculators/i }).first().click();
   await expect(page.getByRole('heading', { name: 'Financial Calculators' })).toBeVisible();
@@ -16,6 +30,7 @@ test('Financial Calculators work offline, persist encrypted scenarios, and do no
   await page.getByRole('button', { name: 'Save locally' }).click();
   await expect(page.getByText('Saved locally with authenticated encryption.')).toBeVisible();
   await page.reload();
+  await prepare(page);
   await page.getByRole('button', { name: /Financial Calculators/i }).first().click();
   await page.getByLabel('Protection passphrase').fill('offline-passphrase');
   await page.getByRole('button', { name: 'Unlock' }).click();

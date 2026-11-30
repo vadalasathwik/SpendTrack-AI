@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useEffect } from 'react';
+import React, { lazy, Suspense, useCallback, useState, useEffect } from 'react';
 import {
   Home,
   Receipt,
@@ -69,7 +69,6 @@ const FinanceOnboardingWizard = lazy(() => import('./components/FinanceOnboardin
 import { HeaderLogo } from './components/ui/HeaderLogo.js';
 import { SearchTrigger } from './components/ui/SearchTrigger.js';
 import { MenuTrigger } from './components/ui/MenuTrigger.js';
-import { MonthSelectorPill } from './components/ui/MonthSelectorPill.js';
 import { FloatingDock } from './components/ui/FloatingDock.js';
 import { BottomSheet } from './components/ui/BottomSheet.js';
 import { ToastProvider, useToast } from './context/ToastContext.js';
@@ -356,10 +355,9 @@ export function App() {
   }, []);
 
   // Theme State with Persistence
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const initial = getStoredThemeMode();
-    applyThemeMode(initial);
-    return initial;
+  const [theme] = useState<'dark'>(() => {
+    applyThemeMode(getStoredThemeMode());
+    return 'dark';
   });
 
   useEffect(() => {
@@ -368,6 +366,7 @@ export function App() {
 
   // Splash Screen State
   const [showSplash, setShowSplash] = useState(true);
+  const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
   // Auth & Workspace Provisioning State
   const [user, setUser] = useState<any>(null);
@@ -1700,14 +1699,14 @@ export function App() {
             />
           ) : (
             <div className="min-h-screen bg-[var(--bg)] flex flex-col lg:flex-row font-sans text-[var(--text-primary)] transition-colors duration-200" id="spendtrack-root">
-              {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} durationMs={1200} />}
+              {showSplash && <SplashScreen onFinish={handleSplashFinish} durationMs={1200} />}
               <OfflineBanner isOffline={!isOnline} />
 
               {/* DESKTOP SIDEBAR NAVIGATION (>= 1024px / lg) */}
               <aside
-                className={`hidden lg:flex flex-col justify-between ${
+                className={`theme-nav hidden lg:flex flex-col justify-between ${
                   isSidebarCollapsed ? 'w-[72px]' : 'w-60 xl:w-64'
-                } bg-slate-900 border-r border-slate-800 p-3 sticky top-0 h-screen select-none shrink-0 z-30 transition-[width] duration-300 ease-in-out`}
+                } border-r p-3 sticky top-0 h-screen select-none shrink-0 z-30 transition-[width] duration-300 ease-in-out`}
               >
                 {/* Fixed Top Section: Brand & Primary Core Nav */}
                 <div className="space-y-4 shrink-0">
@@ -1729,11 +1728,8 @@ export function App() {
                         <>
                           <SpendTrackLogo size="md" className="group-hover:scale-105 transition-transform shrink-0" />
                           <div className="flex flex-col text-left min-w-0">
-                            <span className="text-base font-black text-white tracking-tight leading-none group-hover:text-emerald-400 transition-colors truncate">
+                            <span className="text-base font-black text-[var(--text-primary)] tracking-tight leading-none group-hover:text-emerald-400 transition-colors truncate">
                               SpendTrack <span className="text-emerald-400">AI</span>
-                            </span>
-                            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-400/90 mt-0.5 truncate">
-                              Finance OS
                             </span>
                           </div>
                         </>
@@ -1769,8 +1765,8 @@ export function App() {
                             isSidebarCollapsed ? 'justify-center px-0 py-2.5' : 'justify-between px-3 py-2.5'
                           } rounded-xl font-extrabold text-xs transition-all cursor-pointer ${
                             isActive
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                              ? 'theme-nav-active'
+                              : 'text-[var(--nav-text)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'gap-3'}`}>
@@ -1846,7 +1842,7 @@ export function App() {
                     </div>
                   </button>
 
-                  <div className={`p-1.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center ${
+                  <div className={`theme-panel p-1.5 rounded-2xl border flex items-center ${
                     isSidebarCollapsed ? 'flex-col gap-2 justify-center' : 'justify-between gap-2'
                   }`}>
                     <button
@@ -1867,10 +1863,10 @@ export function App() {
                       </div>
                       {!isSidebarCollapsed && (
                         <div className="min-w-0 flex-1">
-                          <span className="text-xs font-bold text-white truncate block group-hover:text-emerald-400 transition-colors">
+                          <span className="text-xs font-bold text-[var(--text-primary)] truncate block group-hover:text-emerald-400 transition-colors">
                             {user?.displayName || user?.name || 'Member Account'}
                           </span>
-                          <span className="text-[10px] text-slate-400 truncate block">
+                          <span className="text-[10px] text-[var(--text-secondary)] truncate block">
                             {user?.email || 'Logged In'}
                           </span>
                         </div>
@@ -1893,19 +1889,11 @@ export function App() {
               {/* MAIN WORKSPACE CONTENT CONTAINER */}
               <div className="flex-1 flex flex-col min-w-0 min-h-screen">
                 {/* Top Application Header */}
-                <header className="sticky top-0 z-40 h-[68px] sm:h-[76px] bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/90 px-4 sm:px-6 flex items-center justify-between shadow-xs transition-colors">
+                <header className="theme-header sticky top-0 z-40 h-[68px] sm:h-[76px] backdrop-blur-md border-b px-4 sm:px-6 flex items-center justify-between shadow-xs transition-colors">
                   <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2 min-w-0">
                     {/* Left: SpendTrack AI Branding (Consistent across mobile & desktop) */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 min-w-0 max-w-[145px] sm:max-w-none">
                       <HeaderLogo onClick={() => handleSelectTab('dashboard')} />
-                    </div>
-
-                    {/* Center: Month Selector Pill */}
-                    <div className="flex-1 justify-center flex min-w-0 px-2">
-                      <MonthSelectorPill
-                        dateRange={dateRange}
-                        onChangeDateRange={handleDateRangeChange}
-                      />
                     </div>
 
                     {/* Right: Actions */}
@@ -1918,7 +1906,9 @@ export function App() {
                         <Plus className="w-3.5 h-3.5 stroke-[3]" />
                         <span>Quick Add</span>
                       </button>
-                      <SyncStatusBadge onOpenConflictModal={() => setIsConflictModalOpen(true)} />
+                      <div className="hidden sm:block">
+                        <SyncStatusBadge onOpenConflictModal={() => setIsConflictModalOpen(true)} />
+                      </div>
                       <SearchTrigger onOpenSearch={() => setIsSearchOpen(true)} />
                       <button
                         type="button"
@@ -2353,8 +2343,6 @@ export function App() {
             userEmail={user?.email}
             workspaceStatus={workspaceStatus}
             onRefreshWorkspace={loadDataFromWorkspace}
-            themeMode={theme}
-            onChangeThemeMode={(mode) => setTheme(mode)}
           />
         )}
 
@@ -2395,7 +2383,7 @@ export function App() {
       {/* FLOATING DOCK NAVIGATION */}
       <FloatingDock
         activeTab={activeTab}
-        onSelectTab={(tab) => setActiveTab(tab as any)}
+        onSelectTab={(tab) => handleSelectTab(tab)}
         onOpenQuickAdd={() => setIsQuickAddSheetOpen(true)}
       />
 
@@ -2405,7 +2393,7 @@ export function App() {
         isOpen={isQuickAddSheetOpen}
         onClose={() => setIsQuickAddSheetOpen(false)}
         title="Quick Add Action"
-        subtitle="Create a record across SpendTrack AI Finance OS"
+        subtitle="Create a record across SpendTrack AI"
       >
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -2498,6 +2486,8 @@ export function App() {
         onNavigateToSettings={() => setActiveTab('settings')}
         onSyncNow={loadDataFromWorkspace}
         onSignOut={handleSignOut}
+        dateRange={dateRange}
+        onChangeDateRange={handleDateRangeChange}
       />
 
       {/* Add / Edit Expense Modal */}

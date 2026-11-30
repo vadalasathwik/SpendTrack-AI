@@ -946,7 +946,7 @@ export const FinanceOnboardingWizard: React.FC<FinanceOnboardingWizardProps> = (
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Enter Finance OS</span>
+                    <span>Enter SpendTrack AI</span>
                   </>
                 )}
               </button>

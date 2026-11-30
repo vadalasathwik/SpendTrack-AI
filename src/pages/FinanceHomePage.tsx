@@ -204,13 +204,13 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className="p-4 sm:p-5 rounded-[28px] bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-slate-900/40 border border-emerald-500/20 flex items-center justify-between gap-3 shadow-xs"
+        className="theme-card p-4 sm:p-5 rounded-[28px] bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-transparent border border-emerald-500/20 flex items-center justify-between gap-3 shadow-xs"
       >
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight truncate">
+          <h1 className="text-xl sm:text-2xl font-black text-[var(--text-primary)] tracking-tight truncate">
             Hello, {displayName}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+          <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
             Track your spending, budget, and upcoming commitments.
           </p>
         </div>
@@ -233,7 +233,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3, delay: 0.05 }}
-        className="p-5 rounded-[28px] bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-white border border-slate-800 shadow-xl relative overflow-hidden"
+        className="theme-budget p-5 rounded-[28px] border shadow-xl relative overflow-hidden"
       >
         <div className="absolute top-0 right-0 -mr-10 -mt-10 w-40 h-40 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
 
@@ -244,10 +244,10 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
               <PieChart className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-xs font-black text-white uppercase tracking-wider">
+              <h2 className="text-xs font-black text-[var(--text-primary)] uppercase tracking-wider">
                 MONTHLY BUDGET
               </h2>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-[var(--text-secondary)]">
                 {now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
               </span>
             </div>
@@ -279,19 +279,19 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
         </div>
 
         {/* 3 Core KPI Metrics */}
-        <div className="grid grid-cols-3 gap-2 py-3 px-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 mb-4">
+        <div className="theme-panel grid grid-cols-3 gap-2 py-3 px-3 rounded-2xl border mb-4">
           {/* KPI 1: Monthly Budget */}
           <div className="min-w-0">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">
+            <span className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block truncate">
               Budget Target
             </span>
-            <p className="text-sm sm:text-base font-black text-white tracking-tight truncate mt-0.5 font-mono">
+            <p className="text-sm sm:text-base font-black text-[var(--text-primary)] tracking-tight truncate mt-0.5 font-mono">
               {monthlyBudget > 0 ? formatCurrency(monthlyBudget) : 'Not Set'}
             </p>
           </div>
 
           {/* KPI 2: Spent */}
-          <div className="min-w-0 border-x border-slate-800/80 px-2">
+          <div className="min-w-0 border-x border-[var(--border)] px-2">
             <span className="text-[10px] font-bold text-rose-400 uppercase tracking-wider block truncate">
               Spent
             </span>
@@ -317,7 +317,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
 
         {/* Progress Bar Indicator */}
         <div className="space-y-1.5">
-          <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+          <div className="w-full h-3 bg-[var(--surface-muted)] rounded-full overflow-hidden border border-[var(--border)] p-0.5">
             <div
               className={`h-full rounded-full transition-all duration-500 bg-gradient-to-r ${
                 percentageUsed >= 100
@@ -330,7 +330,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
             <span>
               {monthlyBudget > 0
                 ? `${formatCurrency(totalSpent)} of ${formatCurrency(monthlyBudget)}`
@@ -349,7 +349,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
       {/* 3. Quick Actions                                             */}
       {/* ------------------------------------------------------------- */}
       <div className="space-y-2">
-        <h3 className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
+            <h3 className="theme-muted text-xs font-black uppercase tracking-wider px-1">
           Quick Actions
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -357,12 +357,12 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
           <button
             type="button"
             onClick={onOpenAddExpense}
-            className="p-3 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
+            className="theme-card p-3 rounded-[22px] border hover:border-emerald-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
           >
             <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
               <Plus className="w-4 h-4 stroke-[2.5]" />
             </div>
-            <span className="text-[11px] font-bold text-slate-900 dark:text-white truncate w-full">
+            <span className="text-[11px] font-bold text-[var(--text-primary)] truncate w-full">
               + Expense
             </span>
           </button>
@@ -377,12 +377,12 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
                 setIsAddIncomeOpen(true);
               }
             }}
-            className="p-3 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-cyan-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
+            className="theme-card p-3 rounded-[22px] border hover:border-cyan-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
           >
             <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
               <ArrowDownLeft className="w-4 h-4 stroke-[2.5]" />
             </div>
-            <span className="text-[11px] font-bold text-slate-900 dark:text-white truncate w-full">
+            <span className="text-[11px] font-bold text-[var(--text-primary)] truncate w-full">
               + Income
             </span>
           </button>
@@ -391,12 +391,12 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
           <button
             type="button"
             onClick={onOpenScanReceipt}
-            className="p-3 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-purple-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
+            className="theme-card p-3 rounded-[22px] border hover:border-purple-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
           >
             <div className="w-8 h-8 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
               <Camera className="w-4 h-4 stroke-[2.5]" />
             </div>
-            <span className="text-[11px] font-bold text-slate-900 dark:text-white truncate w-full">
+            <span className="text-[11px] font-bold text-[var(--text-primary)] truncate w-full">
               Scan Receipt
             </span>
           </button>
@@ -405,12 +405,12 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
           <button
             type="button"
             onClick={() => onNavigateToTab('wallet')}
-            className="p-3 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-amber-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
+            className="theme-card p-3 rounded-[22px] border hover:border-amber-500/50 transition-all flex flex-col items-center justify-center text-center cursor-pointer min-h-[72px] group"
           >
             <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
               <QrCode className="w-4 h-4 stroke-[2.5]" />
             </div>
-            <span className="text-[11px] font-bold text-slate-900 dark:text-white truncate w-full">
+            <span className="text-[11px] font-bold text-[var(--text-primary)] truncate w-full">
               Vault
             </span>
           </button>
@@ -424,14 +424,14 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.15 }}
-        className="p-4 rounded-[24px] bg-gradient-to-r from-purple-950/40 via-slate-900 to-slate-950 border border-purple-500/30 text-white shadow-lg relative overflow-hidden"
+        className="theme-ai p-4 rounded-[24px] border shadow-lg relative overflow-hidden"
       >
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
               <Brain className="w-4 h-4" />
             </div>
-            <h3 className="text-xs font-black text-white uppercase tracking-wider">
+            <h3 className="text-xs font-black text-[var(--text-primary)] uppercase tracking-wider">
               AI Daily Brief
             </h3>
           </div>
@@ -440,7 +440,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
           </span>
         </div>
 
-        <p className="text-xs text-slate-300 leading-relaxed font-medium">
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed font-medium">
           {dailyBrief?.summary ||
             dailyBrief?.brief ||
             (monthlyBudget > 0
@@ -457,7 +457,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
         </p>
 
         {dailyBrief?.recommendation && (
-          <div className="mt-2.5 pt-2.5 border-t border-purple-500/20 flex items-center gap-2 text-[11px] text-purple-300 font-medium">
+          <div className="mt-2.5 pt-2.5 border-t border-purple-500/20 flex items-center gap-2 text-[11px] text-[var(--text-secondary)] font-medium">
             <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="truncate">{dailyBrief.recommendation}</span>
           </div>
@@ -471,7 +471,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
         {/* Recent Transactions */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <h3 className="text-sm font-black text-slate-900 dark:text-white tracking-tight">
+            <h3 className="theme-heading text-sm font-black tracking-tight">
               Recent Transactions
             </h3>
             <button
@@ -491,7 +491,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
               return (
                 <div
                   key={tx.id}
-                  className="p-3.5 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                  className="theme-card p-3.5 rounded-[22px] border flex items-center justify-between shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
@@ -508,7 +508,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                      <h4 className="theme-heading font-bold text-xs truncate">
                         {tx.title}
                       </h4>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
@@ -531,12 +531,12 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
             })}
           </div>
         ) : (
-          <div className="p-6 rounded-[24px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-1">
+          <div className="theme-card p-6 rounded-[24px] border text-center space-y-1">
             <Receipt className="w-8 h-8 text-slate-400 mx-auto opacity-50" />
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+            <p className="theme-heading text-xs font-bold">
               No recent transactions recorded
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="theme-muted text-[11px]">
               Tap "+ Add Expense" above to log your first transaction.
             </p>
           </div>
@@ -548,7 +548,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
       {/* ------------------------------------------------------------- */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-black text-slate-900 dark:text-white tracking-tight">
+          <h3 className="theme-heading text-sm font-black tracking-tight">
             Upcoming Commitments
           </h3>
           <button
@@ -572,14 +572,14 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
               return (
                 <div
                   key={item.id || `up_${idx}`}
-                  className="p-3.5 rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-2xs"
+                  className="theme-card p-3.5 rounded-[22px] border flex items-center justify-between shadow-2xs"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-2xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
                       <CreditCard className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                      <h4 className="theme-heading font-bold text-xs truncate">
                         {title}
                       </h4>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1">
@@ -589,7 +589,7 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
                     </div>
                   </div>
 
-                  <span className="font-black text-xs text-slate-900 dark:text-white font-mono shrink-0 ml-2">
+                  <span className="theme-heading font-black text-xs font-mono shrink-0 ml-2">
                     {formatCurrency(amt)}
                   </span>
                 </div>
@@ -597,12 +597,12 @@ export const FinanceHomePage: React.FC<FinanceHomePageProps> = ({
             })}
           </div>
         ) : (
-          <div className="p-6 rounded-[24px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-1">
+          <div className="theme-card p-6 rounded-[24px] border text-center space-y-1">
             <Calendar className="w-8 h-8 text-slate-400 mx-auto opacity-50" />
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+            <p className="theme-heading text-xs font-bold">
               No upcoming commitments scheduled
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="theme-muted text-[11px]">
               Add recurring bills or EMIs in Plan to track future outlays.
             </p>
           </div>

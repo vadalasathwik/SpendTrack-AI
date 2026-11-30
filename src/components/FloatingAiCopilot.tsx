@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, Send, Bot, DollarSign, Activity, FileText, ChevronUp, ChevronDown } from 'lucide-react';
 import { parseAndExecuteLocalAiIntent } from '../services/localAiParser.js';
 import { SpendTrackApi, isLocalFirstMode } from '../services/api.js';
 import { confirmLocalCfoDraft, cancelLocalCfoDraft } from '../services/localCfoDrafts.js';
 import { Expense, RecurringExpense, CategoryItem } from '../types.js';
+import { AI_CFO_POSITION_KEY, AiCfoPosition, clampAiCfoPosition, getDefaultAiCfoPosition, resetAiCfoPosition } from '../utils/aiCfoPosition.js';
+
+const readPosition = (): AiCfoPosition => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(AI_CFO_POSITION_KEY) || 'null');
+    if (stored && Number.isFinite(stored.left) && Number.isFinite(stored.top)) return clampAiCfoPosition(stored);
+  } catch { /* Ignore malformed preference and use a safe default. */ }
+  return getDefaultAiCfoPosition();
+};
 
 interface Message {
   id: string;
@@ -32,7 +41,7 @@ const renderCopilotText = (text: string) => text.split('\n').map((line, index, l
 ));
 
 export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab, onRefreshData, expenses = [], recurringExpenses = [], categories = [], incomes = [], investments = [], savings = [], emis = [] }) => {
-  if (activeTab === 'ai') return null;
+  const [position, setPosition] = useState<AiCfoPosition>(readPosition);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -45,6 +54,71 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; startPosition: AiCfoPosition; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const handleReset = () => setPosition(getDefaultAiCfoPosition());
+    const handleResize = () => setPosition((current) => clampAiCfoPosition(current));
+    window.addEventListener('spendtrack-ai-cfo-reset', handleReset);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('spendtrack-ai-cfo-reset', handleReset);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(AI_CFO_POSITION_KEY, JSON.stringify(position)); } catch { /* best effort */ }
+  }, [position]);
+
+  if (activeTab === 'ai') return null;
+
+  const updatePosition = (next: AiCfoPosition) => {
+    const safe = clampAiCfoPosition(next);
+    setPosition(safe);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 && event.pointerType !== 'touch') return;
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startPosition: position, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
+    if (drag.moved) updatePosition({ left: drag.startPosition.left + dx, top: drag.startPosition.top + dy });
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId === event.pointerId) {
+      suppressClickRef.current = drag.moved;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+      dragRef.current = null;
+    }
+  };
+
+  const handleLauncherClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; event.preventDefault(); return; }
+    setIsOpen(true);
+  };
+
+  const handleLauncherKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const step = event.shiftKey ? 32 : 12;
+    const moves: Record<string, AiCfoPosition> = {
+      ArrowLeft: { left: position.left - step, top: position.top },
+      ArrowRight: { left: position.left + step, top: position.top },
+      ArrowUp: { left: position.left, top: position.top - step },
+      ArrowDown: { left: position.left, top: position.top + step },
+    };
+    if (moves[event.key]) { event.preventDefault(); updatePosition(moves[event.key]); }
+  };
 
   const handleSendPrompt = async (promptText?: string) => {
     const textToSend = promptText || query;
@@ -101,13 +175,20 @@ export const FloatingAiCopilot: React.FC<FloatingAiCopilotProps> = ({ activeTab,
   const cancelDraft = async () => { if (!pendingDraft) return; if (isLocalFirstMode()) cancelLocalCfoDraft(pendingDraft.id); else await SpendTrackApi.cancelCfoDraft(pendingDraft.id); setPendingDraft(null); };
 
   return (
-    <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:bottom-24 right-3 sm:right-6 z-50">
+    <div className="fixed z-50" style={{ left: position.left, top: position.top, touchAction: 'none' }}>
       {/* Floating Copilot Button */}
       {!isOpen && (
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          ref={launcherRef}
+          onClick={handleLauncherClick}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onKeyDown={handleLauncherKeyDown}
           aria-label="Open AI CFO Copilot"
+          aria-roledescription="Draggable AI CFO launcher. Use arrow keys to reposition."
           className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-full bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 text-white font-extrabold text-xs flex items-center gap-1.5 sm:gap-2 shadow-xl hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-violet-400/50 transition-all cursor-pointer border border-violet-400/40 shrink-0"
         >
           <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-pulse shrink-0" />

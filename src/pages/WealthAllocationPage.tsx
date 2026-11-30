@@ -146,12 +146,12 @@ export const WealthAllocationPage: React.FC<WealthAllocationPageProps> = ({
 
       {/* AI RECOMMENDATION BANNER */}
       {hasVerifiedIncome && allocationData?.aiRecommendation && (
-        <div className="p-5 rounded-[24px] bg-gradient-to-r from-purple-950/80 via-slate-900 to-indigo-950/80 border border-purple-500/30 text-white space-y-2 shadow-2xl backdrop-blur-xl">
+        <div className="theme-ai p-5 rounded-[24px] bg-gradient-to-r from-purple-500/10 via-transparent to-indigo-500/10 border border-purple-500/30 space-y-2 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center gap-2 text-purple-300 font-black text-sm">
             <Sparkles className="w-4 h-4 text-purple-400 animate-pulse" />
             <span>AI Wealth CFO Recommendation</span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-200 font-medium leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium leading-relaxed">
             {allocationData.aiRecommendation}
           </p>
         </div>

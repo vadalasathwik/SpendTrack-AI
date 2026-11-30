@@ -41,7 +41,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
               SpendTrack <span className="text-emerald-400">AI</span>
             </span>
             <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mt-0.5">
-              Personal Finance OS
+              Personal finance, made simple
             </span>
           </div>
         </div>

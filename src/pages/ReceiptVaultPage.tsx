@@ -103,14 +103,14 @@ export const ReceiptVaultPage: React.FC<ReceiptVaultPageProps> = ({
   return (
     <div className="space-y-6 pb-24 max-w-[1440px] mx-auto">
       {/* Top Banner Header */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900/90 to-emerald-950/40 p-5 rounded-[28px] border border-slate-800/80 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 backdrop-blur-xl">
+      <div className="theme-card bg-gradient-to-r from-emerald-500/10 via-transparent to-cyan-500/10 p-5 rounded-[28px] border border-emerald-500/30 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 backdrop-blur-xl">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Digital Vault</span>
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">Receipt Vault</h1>
-          <p className="text-xs text-slate-400">
+          <h1 className="text-2xl font-black text-[var(--text-primary)] tracking-tight">Receipt Vault</h1>
+          <p className="text-xs text-[var(--text-secondary)]">
             Searchable OCR catalog of physical store bills & digital purchase receipts.
           </p>
         </div>

@@ -34,20 +34,20 @@ test('synthetic receipt review saves one encrypted local expense and remains vis
   await expect(page.getByText('Synthetic Market', { exact: false })).toBeVisible({ timeout: 15_000 });
 });
 
-test('light and dark theme controls are visible, immediate and persistent', async ({ page }) => {
+test('dark-only appearance is immediate, persistent and independent of legacy preferences', async ({ page }) => {
   await signIn(page, 'theme-owner');
   await page.goto('/#settings');
-  await expect(page.getByRole('button', { name: 'Light' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Dark' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'Light' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dark' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'AMOLED' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'System' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Light' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByText('Appearance', { exact: true })).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('spendtrack_theme_mode', 'light'));
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.locator('#budget-onboarding-modal-dialog').getByRole('button', { name: 'Skip for now' }).click({ timeout: 10_000 }).catch(() => {});
-  await page.getByRole('button', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('spendtrack_theme_mode'))).toBe('dark');
+  await page.locator('#budget-onboarding-modal-dialog').getByRole('button', { name: 'Skip for now' }).click({ timeout: 10_000 }).catch(() => {});
   await page.goto('/#dashboard');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });

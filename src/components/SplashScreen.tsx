@@ -50,7 +50,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             SpendTrack <span className="text-emerald-400 drop-shadow-[0_0_12px_rgba(16,185,129,0.8)]">AI</span>
           </h1>
           <p className="text-[11px] font-bold text-slate-400 tracking-widest uppercase mt-1">
-            Smart Personal Finance OS
+            Smart personal finance
           </p>
         </div>
 

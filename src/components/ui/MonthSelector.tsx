@@ -41,16 +41,16 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
     <div className="relative inline-block text-left">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-white/10 hover:border-emerald-500/30 text-xs font-bold text-slate-200 hover:text-white transition-all duration-200 cursor-pointer backdrop-blur-md"
+        className="theme-nav inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full border hover:border-emerald-500/30 text-xs font-bold transition-all duration-200 cursor-pointer backdrop-blur-md max-w-[96px] sm:max-w-none"
       >
         <Calendar className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.75} />
-        <span>{dateRange.label || 'Current Month'}</span>
-        <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+        <span className="truncate">{dateRange.label || 'Current Month'}</span>
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-2 w-56 rounded-2xl bg-[#0F172A] border border-white/10 shadow-2xl p-2 z-50 animate-in zoom-in-95 duration-150">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-3 py-1.5 border-b border-white/5 flex items-center justify-between">
+        <div className="theme-panel absolute left-0 mt-2 w-56 rounded-2xl border shadow-2xl p-2 z-50 animate-in zoom-in-95 duration-150">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-secondary)] px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between">
             <span>Select Month ({currentYear})</span>
           </div>
           <div className="grid grid-cols-2 gap-1 pt-1.5">
@@ -63,7 +63,7 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
                   className={`text-xs font-semibold px-2.5 py-1.5 rounded-xl text-left transition-colors ${
                     isCurrent
                       ? 'bg-emerald-500/20 text-emerald-400 font-extrabold'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {m.substring(0, 3)}

@@ -306,7 +306,7 @@ export const WalletPage: React.FC = () => {
       {/* ------------------------------------------------------------- */}
       {/* Header & Encrypted Vault Banner                               */}
       {/* ------------------------------------------------------------- */}
-      <div className="p-5 sm:p-6 rounded-[28px] bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border border-slate-800 text-white shadow-xl relative overflow-hidden space-y-4">
+      <div className="theme-card p-5 sm:p-6 rounded-[28px] bg-gradient-to-br from-cyan-500/10 via-transparent to-emerald-500/10 border border-cyan-500/30 shadow-xl relative overflow-hidden space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -317,10 +317,10 @@ export const WalletPage: React.FC = () => {
                 QR passes use local AES-GCM encryption
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-[var(--text-primary)]">
               Personal Financial Vault
             </h1>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
+            <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
               QR passes are encrypted in IndexedDB. UPI and bank records are user-scoped browser storage and sensitive values are masked in the interface.
             </p>
           </div>
@@ -351,7 +351,7 @@ export const WalletPage: React.FC = () => {
         </div>
 
         {/* Storage Badge Strip */}
-        <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
           <div className="flex items-center gap-1.5 font-medium">
             <Database className="w-3.5 h-3.5 text-emerald-400" />
             <span>{isOnline ? 'QR: encrypted IndexedDB · UPI/bank: local browser storage' : 'Offline local browser storage'}</span>

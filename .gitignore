@@ -37,3 +37,19 @@ temp/
 *.tmp
 
 /generated/prisma
+
+# Generated theme comparison captures (approved final Dark captures are explicitly tracked).
+docs/assets/theme/*.png
+docs/assets/theme/comparisons/
+docs/assets/theme/final-ui/*light*.png
+docs/assets/theme/final-ui/webkit-tablet-dark-dashboard.png
+!docs/assets/theme/final-ui/chromium-dark-*.png
+!docs/assets/theme/final-ui/chromium-mobile-dark-*.png
+!docs/assets/theme/final-ui/chromium-tablet-dark-dashboard.png
+!docs/assets/theme/final-ui/chromium-ai-cfo-*.png
+!docs/assets/theme/final-ui/chromium-mobile-ai-cfo-*.png
+!docs/assets/theme/final-ui/webkit-dark-*.png
+!docs/assets/theme/final-ui/webkit-mobile-dark-*.png
+!docs/assets/theme/final-ui/webkit-ai-cfo-*.png
+!docs/assets/theme/final-ui/webkit-mobile-ai-cfo-*.png
+!docs/assets/theme/final-ui/comparison-*.png

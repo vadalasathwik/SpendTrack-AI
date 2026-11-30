@@ -10,9 +10,6 @@ import {
   LogOut,
   User as UserIcon,
   Bell,
-  Moon,
-  Sun,
-  Palette,
   Database,
   Lock,
   Bot,
@@ -43,8 +40,6 @@ interface SettingsPageProps {
   onSignOut: () => void;
   userEmail?: string;
   onNavigateToCategories?: () => void;
-  themeMode?: 'light' | 'dark';
-  onChangeThemeMode?: (mode: 'light' | 'dark') => void;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -56,13 +51,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onImportCsv,
   onSignOut,
   userEmail,
-  themeMode = 'dark',
-  onChangeThemeMode,
 }) => {
-  const [activeTab, setActiveTab] = useState<'appearance' | 'homelayout' | 'aipersona' | 'security'>('appearance');
-
-  // Appearance State
-  const [theme, setTheme] = useState<'midnight' | 'emerald' | 'sapphire' | 'graphite'>('midnight');
+  const [activeTab, setActiveTab] = useState<'homelayout' | 'aipersona' | 'security'>('homelayout');
   const [currency, setCurrency] = useState<string>(userSettings?.currency || 'INR');
 
   // Home Layout State
@@ -156,7 +146,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div>
               <h1 className="text-2xl font-black text-white tracking-tight">System Personalization</h1>
               <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Customize Theme Appearance, Command Layout, AI Personality, and Currency.
+                Customize your command layout, AI personality, security and currency.
               </p>
             </div>
           </div>
@@ -172,10 +162,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {/* 4 Section Tab Selector */}
       <div className="flex items-center gap-2 overflow-x-auto scrollbar-none bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 backdrop-blur-md">
         {[
-          { id: 'appearance', label: '1. Appearance', icon: Palette },
-          { id: 'homelayout', label: '2. Home Layout', icon: Sliders },
-          { id: 'aipersona', label: '3. AI Personality', icon: Bot },
-          { id: 'security', label: '4. Security & Data', icon: Lock },
+          { id: 'homelayout', label: '1. Home Layout', icon: Sliders },
+          { id: 'aipersona', label: '2. AI Personality', icon: Bot },
+          { id: 'security', label: '3. Security & Data', icon: Lock },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -205,93 +194,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Form Content */}
       <form onSubmit={handleSaveSettings} className="space-y-6">
-        {/* SECTION 1: Appearance */}
-        {activeTab === 'appearance' && (
-          <GlassCard padding="p-6">
-            <h3 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Palette className="w-4.5 h-4.5 text-emerald-400" />
-              Appearance & Theme Palette
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Theme Mode
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'light', name: 'Light', icon: Sun },
-                    { id: 'dark', name: 'Dark', icon: Moon },
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    const isSelected = themeMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => onChangeThemeMode?.(m.id as any)}
-                        className={`p-3 rounded-2xl border text-center flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
-                          isSelected
-                            ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-extrabold'
-                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4" />
-                        <span className="text-xs">{m.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Theme Preset Accent
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'midnight', name: 'Midnight', color: '#070B14' },
-                    { id: 'emerald', name: 'Emerald', color: '#064E3B' },
-                    { id: 'sapphire', name: 'Sapphire', color: '#0F172A' },
-                    { id: 'graphite', name: 'Graphite', color: '#18181B' },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTheme(t.id as any)}
-                      className={`p-2.5 rounded-2xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
-                        theme === t.id
-                          ? 'border-emerald-500 bg-emerald-500/10 text-slate-900 dark:text-white font-bold'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <div className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-white/20 shrink-0" style={{ backgroundColor: t.color }} />
-                      <span className="text-xs">{t.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                  Primary Currency
-                </label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="INR">₹ INR (Indian Rupee)</option>
-                  <option value="USD">$ USD (US Dollar)</option>
-                  <option value="EUR">€ EUR (Euro)</option>
-                  <option value="GBP">£ GBP (British Pound)</option>
-                </select>
-              </div>
-            </div>
-          </GlassCard>
-        )}
-
-        {/* SECTION 2: Home Layout */}
+        <GlassCard padding="p-6">
+          <label className="block text-xs font-bold text-slate-300 mb-2">Primary Currency</label>
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-full px-4 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="INR">₹ INR (Indian Rupee)</option>
+            <option value="USD">$ USD (US Dollar)</option>
+            <option value="EUR">€ EUR (Euro)</option>
+            <option value="GBP">£ GBP (British Pound)</option>
+          </select>
+        </GlassCard>
+        {/* SECTION 1: Home Layout */}
         {activeTab === 'homelayout' && (
           <GlassCard padding="p-6">
             <h3 className="text-base font-black text-white uppercase tracking-wider mb-4 flex items-center gap-2">
