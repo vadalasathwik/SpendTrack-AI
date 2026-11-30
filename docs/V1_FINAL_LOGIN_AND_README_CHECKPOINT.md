@@ -4,6 +4,7 @@
 
 - Branch: `feature/local-first-v1`
 - Previous remote head before this sprint: `e154306`
+- Final local and remote checkpoint: `9cb7985484dfabca01ef26c2489882466d8235b5`.
 - Login changes were locally uncommitted at sprint start and are now documented here.
 - README added with verified V1 capabilities, limitations, setup, commands and deployment notes.
 - No credentials, environment values, personal financial records, browser profiles or encryption keys are included.
@@ -19,4 +20,4 @@
 
 ## Audit limitation
 
-`npm audit --omit=dev` could not reach registry.npmjs.org from the execution environment due DNS resolution failure. No new audit result was obtained. A fresh user-provided Mac audit against the unchanged `package.json`/`package-lock.json` is required before push.
+`npm audit --omit=dev` was passed by the user on a Mac terminal with 0 production vulnerabilities. Local verification confirms both `package.json` and `package-lock.json` exactly match the audited commit source.
